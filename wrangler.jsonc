@@ -1,0 +1,15 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "profile",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-18",
+  "assets": {
+    // The page and its map data.
+    "directory": "./public",
+    "binding": "ASSETS",
+    // Only this path runs the Worker; everything else is served as a plain file.
+    "run_worker_first": ["/edge-info"]
+  },
+  // No request logs: the Worker sees each visitor's network name and shouldn't keep it.
+  "observability": { "enabled": false }
+}
