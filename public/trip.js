@@ -1,6 +1,6 @@
 // What this one visit was really like: the browser's own timings, plus what Cloudflare reports.
 //
-// Everything read here is about this visit, and nothing is stored or sent anywhere.
+// Everything read here is about this visit, and this code stores nothing and sends nothing.
 //   From Cloudflare's trace: only the data center code (colo=) and key exchange (kex=) lines.
 //     The IP address and location in it are ignored.
 //   From this page's own headers: the cache status and age.

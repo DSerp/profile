@@ -3,6 +3,14 @@
   "name": "profile",
   "main": "worker/index.js",
   "compatibility_date": "2026-12-18",
+  // Where the site lives. The www addresses already have DNS records, so they're routes instead of custom domains.
+  "routes": [
+    { "pattern": "serpa.dev", "custom_domain": true },
+    { "pattern": "danielserpa.com", "custom_domain": true },
+    { "pattern": "www.serpa.dev/*", "zone_name": "serpa.dev" },
+    { "pattern": "www.danielserpa.com/*", "zone_name": "danielserpa.com" }
+  ],
+  "workers_dev": false,
   "assets": {
     // The page and its map data.
     "directory": "./public",
