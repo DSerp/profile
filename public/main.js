@@ -193,7 +193,7 @@ function fitTotal() {
 /* ---------- the film ---------- */
 let movie = null;
 let u = 0, target = 0, last = 0, rate = 0, playing = false, scale = 1, slow = 0, crawl = 0, awake = false, inView = true, lettersReady = false;
-const loupe = { x: 0, y: 0, r: 0, on: 0, tx: 0, ty: 0, until: 0 };
+const loupe = { x: 0, y: 0, r: 0, on: 0, tx: 0, ty: 0, until: 0, size: 0, held: null }; // size: the radius showing now; held: the touch that has hold of it
 
 const top0 = () => film.offsetTop, span = () => film.offsetHeight - stage.offsetHeight;
 const scrollFor = (v) => top0() + (v / LENGTH) * span();
@@ -250,7 +250,7 @@ function glass(now, dt) {
   const on = Math.max(1 - seg(u, 0.05, 0.3), seg(u, AT.screen + 1.27, AT.screen + 1.4)); loupe.on += (on - loupe.on) * (1 - Math.exp(-dt * 9));
   const grow = smooth(clamp(loupe.on));
   if (grow > 0.01) paintScreen();
-  hole(loupe.x, loupe.y, grow > 0.01 ? loupe.r * grow : 0);
+  loupe.size = grow > 0.01 ? loupe.r * grow : 0; hole(loupe.x, loupe.y, loupe.size);
   return grow > 0.01 ? [loupe.x * d, loupe.y * d, loupe.r * d * grow, grow] : [0, 0, 1, 0];
 }
 
@@ -321,7 +321,7 @@ async function keepPlace(change) {
 }
 function unfilm() {
   root.classList.remove("live", "drawn"); stage.classList.remove("light");
-  hole(0, 0, 0);
+  loupe.size = 0; hole(0, 0, 0);
   for (const n of [$("foot"), $("name"), $("end")]) { n.classList.remove("away"); n.style.opacity = ""; n.style.transform = ""; }
 }
 
@@ -398,8 +398,17 @@ async function start() {
     new ResizeObserver(relay).observe(stage);
     new IntersectionObserver(([e]) => { inView = e.isIntersecting; wake(); }).observe(stage);
     document.addEventListener("visibilitychange", wake);
-    const point = (e) => { const b = stage.getBoundingClientRect(); loupe.tx = e.clientX - b.left; loupe.ty = e.clientY - b.top; loupe.until = performance.now() + (e.pointerType === "touch" ? 900 : 6000); };
+    // A mouse moves the loupe wherever it goes. A finger has to start on it: then the loupe follows and the page stays still. Anywhere else, a finger scrolls.
+    const point = (e) => {
+      const b = stage.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top, finger = e.pointerType === "touch";
+      if (finger && e.type === "pointerdown" && loupe.held === null && Math.hypot(x - loupe.x, y - loupe.y) < loupe.size) loupe.held = e.pointerId;
+      if (finger && e.pointerId !== loupe.held) return;
+      loupe.tx = x; loupe.ty = y; loupe.until = finger ? Infinity : performance.now() + 6000;
+    };
+    const release = (e) => { if (e.pointerId === loupe.held) { loupe.held = null; loupe.until = performance.now() + 900; } };
     stage.addEventListener("pointermove", point, { passive: true }); stage.addEventListener("pointerdown", point, { passive: true });
+    for (const t of ["pointerup", "pointercancel"]) addEventListener(t, release, { passive: true });
+    stage.addEventListener("touchmove", (e) => { if (loupe.held !== null && e.cancelable) e.preventDefault(); }, { passive: false });
     for (const t of ["wheel", "touchstart"]) addEventListener(t, () => playing && play(false), { passive: true });
     addEventListener("keydown", (e) => { if (playing && ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " ", "Escape"].includes(e.key) && e.target !== $("play")) { if (e.key === " ") e.preventDefault(); play(false); } });
     $("play").onclick = () => play(!playing); $("rewatch").onclick = () => { scrollTo({ top: scrollFor(0), behavior: "instant" }); u = target = 0; play(true); };
