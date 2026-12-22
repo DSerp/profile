@@ -51,8 +51,8 @@ export const placeName = () => (trip.place ? trip.place.city : "data center " + 
 export const country = () => (trip.place ? nationOf(trip.place) : "");
 // Only this exact group is the hybrid post-quantum key exchange Cloudflare documents.
 export const postQuantum = () => trip.kex === "X25519MLKEM768";
-// True when Cloudflare had to ask the site's own server for the page.
-export const askedOrigin = () => !!trip.cache && trip.cache.state !== "hit";
+// True when Cloudflare had to fetch the page before it could answer.
+export const askedOrigin = () => !!trip.cache && trip.cache.state !== "hit" && trip.cache.state !== "kept";
 
 export function cacheFrom(status, age, src, since) {
   const st = String(status || "").trim().toUpperCase();
@@ -61,8 +61,9 @@ export function cacheFrom(status, age, src, since) {
   if (st === "HIT" || st === "STALE" || st === "UPDATING") {
     if (src === "load") return { st, src, state: "hit", age: null };
     // A second request can only vouch for this visit if its copy is older than the visit itself.
-    // A younger copy (or no age) means this visit is the one that put it there.
-    return age != null && age >= since + 1 ? { st, src, state: "hit", age: Math.max(0, age - since) } : { st, src, state: "filled" };
+    // A younger copy means this visit is the one that put it there. With no age, all it shows is that there's a copy now.
+    if (age == null) return { st, src, state: "kept" };
+    return age >= since + 1 ? { st, src, state: "hit", age: age - since } : { st, src, state: "filled" };
   }
   return null;
 }
@@ -94,15 +95,16 @@ export function readTimings() {
     ["Draw it on your screen", at(n.responseEnd), trip.light, "light"],
   ];
   // Cloudflare's Server-Timing entries, when the site has them turned on. Shown as given.
+  // Its docs name them cdn-cache, edge and origin, but it sends cfCacheStatus, cfEdge and cfOrigin.
   for (const s of n.serverTiming || []) {
-    const d = s.description || "";
-    if (s.name === "cfL4") {
+    const d = s.description || "", name = { cfCacheStatus: "cdn-cache", cfEdge: "edge", cfOrigin: "origin" }[s.name] || s.name;
+    if (name === "cfL4") {
       const r = /(?:^|[?&])rtt=(\d+)/.exec(d), q = /(?:^|[?&])delivery_rate=(\d+)/.exec(d);
       if (r && +r[1] > 0 && trip.rttFrom !== "worker") { trip.rtt = +r[1] / 1000; trip.rttFrom = "header"; }
       if (q && +q[1] > 0 && trip.rate == null) trip.rate = +q[1];
-    } else if (s.name === "cdn-cache" && d && !trip.cache) trip.cache = cacheFrom(d, null, "load", 0);
-    else if (s.name === "edge" && s.duration > 0) trip.edge = s.duration;
-    else if (s.name === "origin" && s.duration > 0) trip.origin = s.duration;
+    } else if (name === "cdn-cache" && d && !trip.cache) trip.cache = cacheFrom(d, null, "load", 0);
+    else if (name === "edge" && s.duration > 0) trip.edge = s.duration;
+    else if (name === "origin" && s.duration > 0) trip.origin = s.duration;
   }
 }
 const hiddenAtStart = document.visibilityState === "hidden";

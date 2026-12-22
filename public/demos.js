@@ -63,19 +63,19 @@ export function chase(pad, late) {
   document.addEventListener("visibilitychange", wake);
 }
 
-/* The old page load and the new one, side by side. The clocks show real seconds, played at twice the speed. */
+/* The old page load and the new one, side by side. They run at real speed. */
 export function wait(root, again) {
   const [oldScreen, newScreen] = root.querySelectorAll(".scr"), oldOut = root.querySelector("#t-old"), newOut = root.querySelector("#t-new");
-  const OLD = [40, 40, 40, 40], NEW = [1, 2.1, 3.4, 5], SPEED = 2;
+  const OLD = [25, 25, 25, 25], NEW = [1, 2.1, 3.4, 5];
   let start = 0, running = false, begun = false;
   const show = (screen, times, out, s) => {
     [...screen.children].forEach((d, i) => d.classList.toggle("lit", s >= times[i]));
     const end = times[times.length - 1]; out.textContent = (s >= end ? end : s).toFixed(s >= end ? 0 : 1) + " s";
   };
   function tick() {
-    const s = ((performance.now() - start) / 1000) * SPEED;
+    const s = (performance.now() - start) / 1000;
     show(oldScreen, OLD, oldOut, s); show(newScreen, NEW, newOut, s);
-    if (s < 40.2) requestAnimationFrame(tick); else running = false;
+    if (s < OLD[3]) requestAnimationFrame(tick); else running = false;
   }
   const go = () => { start = performance.now(); if (!running) { running = true; requestAnimationFrame(tick); } };
   show(oldScreen, OLD, oldOut, 0); show(newScreen, NEW, newOut, 0);

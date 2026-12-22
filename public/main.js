@@ -23,6 +23,7 @@ function cacheStory() {
   const c = trip.cache, own = SITE.server, server = own ? "my own server" + (own.city ? ` in ${own.city}` : "") : "its storage", took = trip.origin != null ? ` That took ${ms(trip.origin)}.` : "";
   switch (c && c.state) {
     case "hit": return ["It already had a copy.", c.age != null ? `This page was saved there ${ago(c.age)} before you asked, so it could be sent straight back.` : "This page was already saved there, so it could be sent straight back."];
+    case "kept": return ["It keeps a copy.", "Cloudflare has this page saved there, ready to send."];
     case "origin": return ["It didn't have a copy.", `Cloudflare had to fetch this page from ${server} first.${took}`];
     case "filled": return ["You're the first in a while.", `There was no saved copy of this page, so Cloudflare fetched it from ${server}. It kept one for the next visitor.${took}`];
     case "expired": return ["Its copy was out of date.", `Cloudflare fetched a fresh one from ${server}.${took}`];
@@ -77,7 +78,7 @@ function fill() {
     const track = el("s", {}, bar); track.setAttribute("aria-hidden", "true");
     return el("li", {}, el("span", { textContent: name }), track, el("em", { textContent: b - a < 1 ? "<1 ms" : ms(b - a) }));
   }));
-  const cached = { hit: "Had a saved copy", origin: SITE.server ? "Fetched from my server" : "Fetched from storage", filled: "Fetched, then saved", expired: "Old copy replaced", reval: "Saved copy checked", pass: "No saved copy" };
+  const cached = { hit: "Had a saved copy", kept: "Keeps a saved copy", origin: SITE.server ? "Fetched from my server" : "Fetched from storage", filled: "Fetched, then saved", expired: "Old copy replaced", reval: "Saved copy checked", pass: "No saved copy" };
   const rows = [["Data center" + (trip.sample ? " (stand-in)" : ""), trip.place ? [trip.place.city, country()].filter(Boolean).join(", ") : trip.code], ["Round trip" + (trip.sample ? " (stand-in)" : ""), ms(trip.rtt)]];
   if (trip.network) rows.push(["Your network", trip.network]);
   if (trip.proto) rows.push(["Protocol", trip.proto]);

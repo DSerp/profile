@@ -15,7 +15,7 @@ My personal site. It opens on a white page with my name on it, and scrolling goe
 - `public/maps/`: the roads and water around each of the 314 cities, about 30 KB each. The page loads one, for the data center that answered.
 - `public/cables.json`: 145 undersea cable systems and where they come ashore.
 - `public/zones.js`: roughly where each time zone is, from the public-domain tz database.
-- `public/demos.js`: the lights that chase the pointer, the CIBC loading screens (played at twice the real speed), and the edges between sections.
+- `public/demos.js`: the lights that chase the pointer, the CIBC loading screens (played at real speed), and the edges between sections.
 - `public/world.json`: land outlines and big lakes for the map.
 - `public/soiree.webp`: a screenshot of Soiree's sample wedding.
 - `worker/index.js`: a small Worker. It answers `/edge-info` with the visitor's network name and Cloudflare's connection figures, and serves everything else from `public/`.
