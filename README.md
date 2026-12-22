@@ -17,6 +17,9 @@ My personal site. It opens on a white page with my name on it, and scrolling goe
 - `public/zones.js`: roughly where each time zone is, from the public-domain tz database.
 - `public/demos.js`: the lights that chase the pointer, the CIBC loading screens (played at real speed), and the edges between sections.
 - `public/world.json`: land outlines and big lakes for the map.
+- `public/preview.jpg`: the picture that shows when someone shares a link to the site.
+- `public/favicon.svg`, `public/favicon.ico` and `public/apple-touch-icon.png`: the site's icon.
+- `public/robots.txt` and `public/sitemap.xml`: for search engines. Cloudflare adds its own rules about AI crawlers above the ones in `robots.txt`.
 - `public/soiree.webp`: a screenshot of Soiree's sample wedding.
 - `worker/index.js`: a small Worker. It answers `/edge-info` with the visitor's network name and Cloudflare's connection figures, and serves everything else from `public/`.
 - `tools/`: the scripts that make the map data (see below). The site doesn't need them to run.
