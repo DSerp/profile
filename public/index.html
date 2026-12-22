@@ -22,7 +22,6 @@
 <link rel="modulepreload" href="places.js">
 <link rel="modulepreload" href="zones.js">
 <link rel="modulepreload" href="demos.js">
-<link rel="modulepreload" href="sound.js">
 <script>document.documentElement.classList.add("js")</script>
 <style>
 @font-face{font-family:"Stand-in";src:local("Arial"),local("Liberation Sans"),local("Roboto");ascent-override:97%;descent-override:25%;line-gap-override:0%}
@@ -83,6 +82,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .live .top{color:#fff}
 .light .top,.light .cap,.light .clock{mix-blend-mode:difference}
 .away{visibility:hidden}
+/* a hole the size of the loupe, where the film shows the same words magnified */
+.cut{-webkit-mask-image:radial-gradient(circle var(--hr) at var(--hx) var(--hy),transparent calc(100% - 1px),#000);mask-image:radial-gradient(circle var(--hr) at var(--hx) var(--hy),transparent calc(100% - 1px),#000)}
 .live .end{position:absolute;inset:0;z-index:2;display:grid;grid-template-rows:auto minmax(0,1fr) auto;pointer-events:none}
 .live .end a{pointer-events:auto}
 .end .mono{align-self:center;padding-inline:var(--m);justify-self:start}
@@ -225,7 +226,6 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
     <header class="top" id="top">
       <nav aria-label="Sections"><a href="#work">Work</a><a href="#about">About</a><a href="#trip">Your trip</a><a href="#contact">Contact</a></nav>
       <button class="needs-film" id="play" type="button">Play the trip</button>
-      <button class="needs-film" id="sound" type="button" aria-pressed="false">Sound: off</button>
     </header>
     <h1 class="mono name" id="name"><span>Daniel</span> <span>Serpa</span></h1>
     <div class="foot" id="foot">
@@ -257,7 +257,7 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
   <div class="two">
     <div class="stack">
       <p class="lead rise">Testers use a real phone live, from their browser. My part of the trip takes less than 10 ms.</p>
-      <p class="rise">At Level Access I built Live App Testing, the company's first product for checking the accessibility of mobile apps. Customers upload their app and open it on a real phone hosted by Sauce Labs. They see the phone's screen at 25 frames a second, and their taps and typing go straight back to it.</p>
+      <p class="rise">At Level Access I built Live App Testing, the company's first product for checking the accessibility of mobile apps. Customers upload their app and open it on a real phone hosted by Sauce Labs. They see the phone's screen in their browser, and their taps and typing go straight back to it.</p>
       <p class="rise">I built the backend in NestJS, with job queues that set up each session, and I lead the front-end work in Angular. I also built the follow-up, an Electron desktop app that scans apps on your own devices, real or virtual.</p>
       <p class="job rise">Software Engineer, December 2024 to now</p>
     </div>
@@ -282,11 +282,11 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
   </div>
   <div class="two">
     <div class="stack">
-      <p class="lead rise">Agents at CIBC's contact centre used to wait about 40 seconds for a customer's page, with that customer on the phone. <span class="needs-js">These sketches of the old and new screens load at the real speed.</span></p>
+      <p class="lead rise">Agents at CIBC's contact centre used to wait about 40 seconds for a customer's page, with that customer on the phone. <span class="needs-js">These sketches of the old and new screens run at twice the real speed.</span></p>
       <p class="rise"><button class="btn" id="again" type="button">Start both again</button></p>
     </div>
     <div class="stack">
-      <p class="rise">The old .NET Framework app reloaded the whole page on every click. I led the rewrite in C#, .NET and Angular. The new app loads a customer's profile in parts, so an agent can open the accounts while the loans are still loading. Pages came up in 1 to 5 seconds, depending on what the agent needed first.</p>
+      <p class="rise">The old .NET Framework app reloaded the whole page on every click. I led the rewrite of the whole thing. The new backend, in C# and .NET, returns a customer's data faster. The new Angular screens show it in parts, so an agent can open the accounts while the loans are still loading. Pages came up in 1 to 5 seconds, depending on what the agent needed first.</p>
       <p class="rise">I was the lead developer, so I also wrote and assigned the team's tickets, reviewed code and interviewed candidates. We cut our dependencies on other teams in half, which got fixes and features out sooner.</p>
       <p class="job rise">Senior Software Developer, December 2021 to December 2024</p>
     </div>
@@ -333,7 +333,8 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
   <div class="two">
     <div class="stack">
       <p class="lead rise" id="where"></p>
-      <p class="rise">These numbers come from your browser and from Cloudflare, and nothing here is saved. The film's scenes are drawn, but its times are from your visit.<span id="guess" hidden> The globe starts from an estimate of where you're connecting from, which can be wrong.</span></p>
+      <p class="rise">These numbers come from your browser and from Cloudflare, and nothing here is saved. The film's scenes are drawn, but its times are from your visit.<span id="real" hidden> The city streets are real, and so are the undersea cables, though the cables' exact paths aren't published.</span><span id="guess" hidden> The trip on the globe starts from an estimate of where you're connecting from, which can be wrong, and the route from there is a guess.</span></p>
+      <p class="small rise">Street maps by <a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/">OpenMapTiles</a>, with data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>.</p>
       <div class="rise" id="pick" hidden><label for="sel">Try the trip to another data center</label><select id="sel"></select></div>
       <p class="rise needs-film"><button class="btn" id="rewatch" type="button">Play the trip again</button></p>
     </div>

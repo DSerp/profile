@@ -63,17 +63,17 @@ export function chase(pad, late) {
   document.addEventListener("visibilitychange", wake);
 }
 
-/* The old page load and the new one, side by side, taking as long as they really took. */
+/* The old page load and the new one, side by side. The clocks show real seconds, played at twice the speed. */
 export function wait(root, again) {
   const [oldScreen, newScreen] = root.querySelectorAll(".scr"), oldOut = root.querySelector("#t-old"), newOut = root.querySelector("#t-new");
-  const OLD = [40, 40, 40, 40], NEW = [1, 2.1, 3.4, 5];
+  const OLD = [40, 40, 40, 40], NEW = [1, 2.1, 3.4, 5], SPEED = 2;
   let start = 0, running = false, begun = false;
   const show = (screen, times, out, s) => {
     [...screen.children].forEach((d, i) => d.classList.toggle("lit", s >= times[i]));
     const end = times[times.length - 1]; out.textContent = (s >= end ? end : s).toFixed(s >= end ? 0 : 1) + " s";
   };
   function tick() {
-    const s = (performance.now() - start) / 1000;
+    const s = ((performance.now() - start) / 1000) * SPEED;
     show(oldScreen, OLD, oldOut, s); show(newScreen, NEW, newOut, s);
     if (s < 40.2) requestAnimationFrame(tick); else running = false;
   }
@@ -83,27 +83,26 @@ export function wait(root, again) {
   new IntersectionObserver((e) => { if (!begun && e[0].isIntersecting) { begun = true; go(); } }, { threshold: 0.45 }).observe(root);
 }
 
-/* Where a dark section meets the white page, the edge switches over pixel by pixel: white splits into
-   its red, green and blue, and those turn into the section's colour. The scroll position drives it. */
+/* Where a coloured section meets the white page, it rises into place in columns. Red gets there first, then green, then blue,
+   then the section's own colour, and they finish as one straight edge. The scroll position drives it. */
 export function edges() {
   const list = [];
   for (const field of document.querySelectorAll(".field")) for (const top of field.matches("footer") ? [true] : [true, false]) {
     const cv = document.createElement("canvas"); cv.className = "edge " + (top ? "up" : "down"); cv.setAttribute("aria-hidden", "true"); field.append(cv);
-    list.push({ field, cv, top, seen: false, was: -1, color: getComputedStyle(field).backgroundColor.match(/[\d.]+/g).slice(0, 3).map(Number) });
+    list.push({ field, cv, top, seen: false, was: -1, color: getComputedStyle(field).backgroundColor });
   }
-  const noise = (x, y, z) => { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); };
-  const LIT = [[255, 43, 18], [0, 212, 90], [42, 77, 255]];
+  const LIGHTS = ["#ff2b12", "#00d45a", "#2a4dff"], WAVE = 0.55, LAG = 0.11;
   function draw(e, p, id) {
-    const W = e.field.clientWidth, S = Math.max(20, Math.min(44, W / 34)), room = parseFloat(getComputedStyle(e.field).marginTop) || 160, rows = Math.max(2, Math.floor((room * 0.84) / S)), d = Math.min(2, devicePixelRatio || 1), snap = (v) => Math.round(v * d) / d, H = snap(rows * S);
+    const W = e.field.clientWidth, room = parseFloat(getComputedStyle(e.field).marginTop) || 160, d = Math.min(2, devicePixelRatio || 1), H = Math.round(room * 0.84 * d) / d, n = Math.max(12, Math.round(W / Math.max(22, Math.min(44, W / 34))));
     if (e.cv.width !== Math.round(W * d) || e.cv.height !== Math.round(H * d)) { e.cv.width = Math.round(W * d); e.cv.height = Math.round(H * d); e.cv.style.height = H + "px"; }
-    const g = e.cv.getContext("2d"); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H);
-    for (let r = 0; r < rows; r++) for (let c = 0; c * S < W; c++) {
-      const k = (p * 0.98 - (0.1 + 0.9 * (r / rows)) * (0.5 + 0.8 * noise(c, r, id))) / 0.34; if (k <= 0) continue;
-      const x = snap(c * S), xe = snap((c + 1) * S), y = snap(e.top ? H - (r + 1) * S : r * S), ye = snap(e.top ? H - r * S : (r + 1) * S), a = Math.min(1, k * 2), b = Math.max(0, Math.min(1, k * 2 - 1)), w = S / 3, lean = S * 0.10 * (1 - b);
-      if (b > 0) { g.fillStyle = `rgb(${e.color.join(" ")} / ${b})`; g.fillRect(x, y, xe - x, ye - y); }
-      if (b < 1) for (let i = 0; i < 3; i++) {
-        const x0 = x + i * w + w * 0.14, x1 = x + (i + 1) * w - w * 0.14, h0 = y + S * 0.07, h1 = y + S * 0.93, m = y + S / 2, hue = LIT[i].map((v, j) => Math.round(v + (e.color[j] - v) * b));
-        g.fillStyle = `rgb(${hue.join(" ")} / ${a})`; g.beginPath(); g.moveTo(x0 - lean, h0); g.lineTo(x1 - lean, h0); g.lineTo(x1 + lean, m); g.lineTo(x1 - lean, h1); g.lineTo(x0 - lean, h1); g.lineTo(x0 + lean, m); g.fill();
+    const g = e.cv.getContext("2d"); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, e.cv.width, e.cv.height); if (p <= 0) return;
+    const w = e.cv.width, h = e.cv.height, t = p * (1 + WAVE + LAG * 3);
+    for (let i = 0; i < n; i++) {
+      const x = Math.round((i / n) * w), xe = Math.round(((i + 1) / n) * w), k = i / (n - 1);
+      const late = 0.5 + 0.5 * Math.sin(k * 5.2 + id * 1.7 + 0.6) * (0.75 + 0.25 * Math.sin(k * 11 + id)); // one slow swell across the page
+      for (let j = 0; j < 4; j++) {
+        const q = Math.max(0, Math.min(1, t - late * WAVE - j * LAG)), rise = Math.round(h * q * q * (3 - 2 * q)); if (!rise) continue;
+        g.fillStyle = j < 3 ? LIGHTS[j] : e.color; g.fillRect(x, e.top ? h - rise : 0, xe - x, rise);
       }
     }
   }
@@ -114,7 +113,7 @@ export function edges() {
       if (!e.seen) return;
       const b = e.field.getBoundingClientRect(), y = e.top ? b.top : b.bottom, v = innerHeight;
       // going down, a section's top edge fills in and its bottom edge drains away
-      const p = still ? 0.78 : e.top ? Math.max(0, Math.min(1, (v * 1.02 - y) / (v * 0.62))) : 1 - 0.9 * Math.max(0, Math.min(1, (v * 0.94 - y) / (v * 0.8)));
+      const p = still ? 1 : e.top ? Math.max(0, Math.min(1, (v * 1.02 - y) / (v * 0.62))) : 1 - 0.9 * Math.max(0, Math.min(1, (v * 0.94 - y) / (v * 0.8)));
       const key = p.toFixed(3) + "/" + b.width; if (key !== e.was) { e.was = key; draw(e, p, id); }
     });
   };

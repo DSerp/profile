@@ -1,21 +1,25 @@
 # profile
 
-My personal site. It opens on a white page with my name on it, and scrolling goes back through the milliseconds before that page appeared: into the screen's own pixels, across the chip, through the room as radio, down the street, along a strand of glass and over the Earth to the Cloudflare data center that answered. Then it comes back the same way until the screen lights up. The clock shows the visitor's real timings. My work comes after it.
+My personal site. It opens on a white page with my name on it, and scrolling goes back through the milliseconds before that page appeared: into the screen's own pixels, across the chip, through the room as radio, down the street, along a fiber in an undersea cable and across the map to the Cloudflare data center that answered. Then it comes back the same way until the screen lights up. The clock shows the visitor's real timings. My work comes after it.
 
 ## What's here
 
 - `public/index.html`: the page's text and styles.
 - `public/main.js`: ties it together. Scroll position is time, and time drives the film, the clock and the captions.
-- `public/film.js`: draws the film with WebGL2. Every scene is computed; there are no image files or libraries. `AT`, at the top, says when each scene begins, and the captions, clock and sound follow it.
-- `public/scenes.js`: three of the film's scenes: the room, the street and the strands of glass.
+- `public/film.js`: draws the film with WebGL2. Every scene is computed; there are no image files or libraries. `AT`, at the top, says when each scene begins, and the captions and clock follow it. `LANDS` says when the request reaches the data center.
+- `public/scenes.js`: three of the film's scenes: the room, the street and the undersea cable.
 - `public/trip.js`: works out what this visit was like, from the browser's timings and what Cloudflare reports.
 - `public/places.js`: Cloudflare's cities, and the map drawing.
+- `public/city.js`: reads a city's map and finds a way through its streets.
+- `public/cables.js`: finds the way to a data center far away, over land and along undersea cables.
+- `public/maps/`: the roads and water around each of the 314 cities, about 30 KB each. The page loads one, for the data center that answered.
+- `public/cables.json`: 145 undersea cable systems and where they come ashore.
 - `public/zones.js`: roughly where each time zone is, from the public-domain tz database.
-- `public/demos.js`: the lights that chase the pointer, the 40-second wait, and the pixel edges between sections.
-- `public/sound.js`: the optional sound, made in the browser. It's off until someone turns it on.
-- `public/world.json`: land outlines for the map.
+- `public/demos.js`: the lights that chase the pointer, the CIBC loading screens (played at twice the real speed), and the edges between sections.
+- `public/world.json`: land outlines and big lakes for the map.
 - `public/soiree.webp`: a screenshot of Soiree's sample wedding.
 - `worker/index.js`: a small Worker. It answers `/edge-info` with the visitor's network name and Cloudflare's connection figures, and serves everything else from `public/`.
+- `tools/`: the scripts that make the map data (see below). The site doesn't need them to run.
 - `wrangler.jsonc`: the Worker's settings.
 - `test/worker.test.mjs`: checks what `/edge-info` returns. Run it with `node test/worker.test.mjs`.
 
@@ -31,8 +35,22 @@ To see how the page handles other visits, use the browser's console. For example
 
 ```
 trace.pretend("NRT", 48, { cache: "MISS", origin: 120 })
-trace.go(10.7)
+trace.go(10.6)
 ```
+
+## Map data
+
+```
+node tools/build-maps.mjs YYZ,LHR
+node tools/build-lakes.mjs
+node tools/build-cables.mjs
+```
+
+- **City maps:** the first script makes the files in `public/maps/` from OpenStreetMap, by way of OpenFreeMap's tiles. Without any codes it makes all of them, and downloads about 700 MB the first time. The tiles stay in `tools/tiles/`, outside git.
+- **Lakes:** the second adds the world's big lakes to `public/world.json`, from the same tiles.
+- **Undersea cables:** the third makes `public/cables.json` from the table inside it. The cables and the towns they land in are real, put together from public descriptions. Exact paths aren't published, so the script works out a plausible one through open water.
+
+Street maps by [OpenFreeMap](https://openfreemap.org) © [OpenMapTiles](https://www.openmaptiles.org/), with data from [OpenStreetMap](https://www.openstreetmap.org/copyright). The files in `public/maps/` and the lakes in `public/world.json` are available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).
 
 ## Deploy
 
@@ -43,7 +61,7 @@ npx wrangler deploy
 ## Things to set
 
 - **The site's own server:** if the page is served from a server behind Cloudflare, set `SITE.server` at the top of `public/trip.js`, for example `{ city: "Ashburn, Virginia" }`. The captions then say Cloudflare asked that server. Leave it `null` when the Worker serves the page, because there is no separate server.
-- **Where the globe opens:** near the visitor, from Cloudflare's estimate, or from the browser's time zone when there isn't one. Set `SITE.startNearVisitor` to `false` in `public/trip.js` to open it over the data center instead.
+- **Where the trip on the globe starts:** near the visitor, from Cloudflare's estimate, or from the browser's time zone when there isn't one. Set `SITE.startNearVisitor` to `false` in `public/trip.js` to show only the data center instead. The film opens on the whole Earth, then comes down to a height that suits the length of the trip, so a request that stayed in one city still has a line to follow. That line runs along the city's real streets, or along real undersea cables when the data center is overseas, but the route itself is a guess.
 - **Cache status:** shown only when the page's response carries `cf-cache-status`.
 - **Cloudflare's timings:** the `Server-Timing` header is on when Real User Monitoring is on. Otherwise, a Cloudflare rule turns it on.
 
@@ -56,4 +74,4 @@ npx wrangler deploy
 
 ## Privacy
 
-The page reads only what Cloudflare reports about the visit: the data center, the key exchange, the cache status and, through the Worker, the network name and connection figures. The Worker never returns the visitor's IP address, city, region or postal code. To start the globe near the visitor, it passes on Cloudflare's coordinates for them, rounded to about 10 km. They're only drawn as a point on the globe: the page never writes them or a place name out, and nothing is stored or sent anywhere else. The Worker's request logs are off. The typeface loads from Google Fonts, so Google sees that request.
+The page reads only what Cloudflare reports about the visit: the data center, the key exchange, the cache status and, through the Worker, the network name and connection figures. The Worker never returns the visitor's IP address, city, region or postal code. To start the trip near the visitor, it passes on Cloudflare's coordinates for them, rounded to about 10 km. They're only drawn as a point on the globe: the page never writes them or a place name out, and nothing is stored or sent anywhere else. The Worker's request logs are off. The typeface loads from Google Fonts, so Google sees that request.

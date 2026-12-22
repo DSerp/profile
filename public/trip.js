@@ -5,12 +5,12 @@
 //     The IP address and location in it are ignored.
 //   From this page's own headers: the cache status and age.
 //   From the Worker (worker/index.js): the network name and Cloudflare's connection figures.
-//   Roughly where the visit came from, only to choose where the globe in the film opens: Cloudflare's
+//   Roughly where the visit came from, only to choose where the trip on the film's globe starts: Cloudflare's
 //   estimate through the Worker, or else the browser's time zone. It is drawn, never written out.
 
-import { byCode, nation } from "./places.js";
+import { byCode, nationOf } from "./places.js";
 import { zonePlace } from "./zones.js";
-import { AT } from "./film.js";
+import { AT, LANDS } from "./film.js";
 
 /* ---------- set by the site owner ---------- */
 export const SITE = {
@@ -19,10 +19,10 @@ export const SITE = {
   server: null,
   // The Worker answers here.
   edge: "/edge-info",
-  // Opens the globe near the visitor. false opens it over the data center.
+  // Starts the trip on the globe near the visitor. false shows only the data center.
   startNearVisitor: true,
 };
-// Where to open the globe. Keep this out of the page's text: a point on a globe is fine, a written location isn't.
+// Where the trip on the globe starts. Keep this out of the page's text: a point on a globe is fine, a written location isn't.
 let start;
 export function startingPoint() {
   if (!SITE.startNearVisitor) return null;
@@ -48,7 +48,7 @@ export const ago = (s) => {
 };
 export const speed = (bytes) => { const m = (bytes * 8) / 1e6; return m < 1 ? Math.max(1, Math.round(m * 1000)) + " kbit/s" : (m >= 10 ? Math.round(m).toLocaleString("en") : m.toFixed(1)) + " Mbit/s"; };
 export const placeName = () => (trip.place ? trip.place.city : "data center " + trip.code);
-export const country = () => (trip.place ? nation(trip.place.cc) : "");
+export const country = () => (trip.place ? nationOf(trip.place) : "");
 // Only this exact group is the hybrid post-quantum key exchange Cloudflare documents.
 export const postQuantum = () => trip.kex === "X25519MLKEM768";
 // True when Cloudflare had to ask the site's own server for the page.
@@ -169,7 +169,7 @@ export async function measure() {
 /* ---------- the clock: how many ms into the visit each part of the film is ---------- */
 export function clockAt(u) {
   const T = trip.light, half = Math.min((trip.rtt || 0) / 2, Math.max(0, trip.firstByte - trip.asked) / 2);
-  const marks = [[AT.chip, 0], [AT.room, trip.asked], [AT.globe + 1.56, trip.asked + half], [AT.hall + 1.36, Math.max(trip.asked + half, trip.firstByte - half)], [AT.roomBack, trip.firstByte], [AT.screen + 0.15, trip.lastByte], [AT.screen + 0.9, T]];
+  const marks = [[AT.chip, 0], [AT.room, trip.asked], [AT.globe + LANDS, trip.asked + half], [AT.hall + 1.36, Math.max(trip.asked + half, trip.firstByte - half)], [AT.roomBack, trip.firstByte], [AT.screen + 0.15, trip.lastByte], [AT.screen + 0.9, T]];
   let v = 0;
   for (let i = 0; i < marks.length; i++) {
     const [a, x] = marks[i];

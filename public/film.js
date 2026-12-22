@@ -1,16 +1,18 @@
 // The film: one continuous shot, drawn with WebGL2 and no library.
 //
-//   the page -> its pixels -> a chip -> radio across a room -> the street -> a strand of glass and the
-//   light inside it -> the Earth -> a server hall -> glass, street and room again -> the screen lights up
+//   the page -> its pixels -> a chip -> radio across a room -> the street -> light in an undersea cable
+//   -> the whole Earth, down to where the visitor is, and along to the data center -> a server hall
+//   -> cable, street and room again -> the screen lights up
 //
 // Every scene is one full-screen shader that finds its surfaces with plain
-// geometry (planes, boxes, cylinders, a sphere), so there are no textures to download
-// apart from the map outlines. `u` is the position in the film.
+// geometry (planes, boxes, cylinders, a sphere), so there are no textures to download.
+// The map comes as data: the land's outlines, the streets of the data center's city and the undersea cables. `u` is the position in the film.
 
-import { ROOM, STREET, GLASS } from "./scenes.js";
+import { ROOM, STREET, CABLE, LENS } from "./scenes.js";
 
-// When each scene begins. The captions, clock and sound are timed from these too.
-export const AT = { chip: 1.8, room: 3.5, street: 4.75, glass: 6, tunnel: 7, globe: 7.95, hall: 10.2, back: 11.6, streetBack: 12.36, roomBack: 12.92, screen: 13.5 };
+// When each scene begins. The captions and clock are timed from these too.
+export const AT = { chip: 1.8, room: 3.5, street: 4.75, glass: 6, tip: 7.25, globe: 7.7, hall: 10.36, back: 11.76, streetBack: 12.56, roomBack: 13.12, screen: 13.7 };
+export const LANDS = 1.98; // how long after AT.globe the request reaches the data center
 export const LENGTH = AT.screen + 1.45;
 
 /* ---------- small maths, shared with the page ---------- */
@@ -43,9 +45,12 @@ in vec2 vUv;out vec4 O;
 uniform vec2 R;uniform float T,A;
 #define TAU 6.2831853
 #define sat(x) clamp(x,0.,1.)
+// Always 0, but the compiler can't know that. Added to a loop's count it stops Direct3D from writing the loop out in full,
+// which can add seconds to how long a scene takes to get ready.
+#define HOLD int(min(0.,R.x))
 float hash(vec2 p){uvec2 q=uvec2(ivec2(floor(p)))*uvec2(1597334673u,3812015801u);uint n=(q.x^q.y)*1597334673u;n^=n>>15;n*=2246822519u;n^=n>>13;return float(n)*(1./4294967295.);}
 float vn(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
-float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*vn(p);p=mat2(1.6,1.2,-1.2,1.6)*p;a*=.5;}return s;}
+float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<5+HOLD;i++){s+=a*vn(p);p=mat2(1.6,1.2,-1.2,1.6)*p;a*=.5;}return s;}
 mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
 vec3 rainbow(float x){return .5+.5*cos(TAU*(x+vec3(0.,.33,.67)));}
 `;
@@ -53,7 +58,8 @@ vec3 rainbow(float x){return .5+.5*cos(TAU*(x+vec3(0.,.33,.67)));}
 /* The page itself, seen from any distance. Far away it is white with black
    letters; up close each pixel resolves into its red, green and blue lights. */
 const PAGE = HEAD + `
-uniform sampler2D tx;
+uniform sampler2D tx;  // the name (or the total), as white on black
+uniform sampler2D lx;  // the whole screen in colour, with the words and buttons the browser draws; only the loupe looks at this one
 uniform vec2 P;    // page size in device pixels
 uniform vec4 K;    // look-at x,y (pixels), height (1 = natural size), pitch
 uniform float Y;   // roll
@@ -61,16 +67,17 @@ uniform vec4 L;    // loupe x,y,radius,strength
 uniform vec3 N;    // how far red, green and blue have lit up; 1 = everywhere
 uniform float X;   // exposure
 vec3 lit(vec2 c,float j){float d=log(1.+length(c-K.xy));return smoothstep(vec3(0.),vec3(.5),N*11.-d-j);}
-vec3 panel(vec2 p,float fp){
+vec3 inked(vec2 p,bool z){if(z){vec3 c=texture(lx,p/P).rgb;return c*c;}return vec3(1.-texture(tx,p/P).r);}
+vec3 panel(vec2 p,float fp,bool z){
   float near=smoothstep(.40,.13,fp);
-  vec3 col=vec3(1.-texture(tx,p/P).r)*lit(p,.4);
+  vec3 col=inked(p,z)*lit(p,.4);
   if(near<=0.)return col;
   // subpixels bend like a chevron, as on a real IPS panel
   float fy=fract(p.y);
   float x3=(p.x+(abs(fy-.5)-.25)*.2)*3.;
   float i3=floor(x3),fx=x3-i3,cx=floor(i3/3.),ch=i3-cx*3.;
   vec2 c=vec2(cx,floor(p.y));
-  float on=1.-texture(tx,(c+vec2(.5+(ch-1.)/3.,.5))/P).r;
+  float on=dot(inked(c+vec2(.5+(z?0.:(ch-1.)/3.),.5),z),vec3(ch<.5,ch>.5&&ch<1.5,ch>1.5));
   vec3 l=lit(c,hash(c)*.9);
   on*=ch<.5?l.r:ch<1.5?l.g:l.b;
   vec2 b=abs(vec2((fx-.5)/3.,fy-.5))-vec2(.100,.415);
@@ -102,9 +109,9 @@ void main(){
     // a glass loupe: strong in the middle, bending hard at its rim
     float m=mix(1./15.,1./6.5,pow(r,5.));m=mix(1.,m,L.w);
     vec2 v=q-L.xy;
-    col=panel(L.xy+v*m,fp*m);
+    col=panel(L.xy+v*m,fp*m,true);
     float rim=smoothstep(.80,1.,r);
-    if(rim>0.){vec3 c2=vec3(panel(L.xy+v*m*1.10,fp*m).r,col.g,panel(L.xy+v*m*.90,fp*m).b);col=mix(col,c2,rim);}
+    if(rim>0.){vec3 c2=vec3(panel(L.xy+v*m*1.10,fp*m,true).r,col.g,panel(L.xy+v*m*.90,fp*m,true).b);col=mix(col,c2,rim);}
     vec2 n=v/L.z;
     float hi=smoothstep(.10,.0,abs(length(n-vec2(-.05,-.06))-.90))*smoothstep(.2,1.,dot(normalize(n+1e-4),normalize(vec2(-.6,-.8))));
     float lo=smoothstep(.07,.0,abs(r-.94))*smoothstep(.3,1.,dot(normalize(n+1e-4),normalize(vec2(.6,.8))));
@@ -112,7 +119,7 @@ void main(){
     float e=smoothstep(1.,1.-2.5/L.z,r);
     col=mix(vec3(.02),col,e);
   }else{
-    col=panel(p,fp);
+    col=panel(p,fp,false);
     if(L.w>0.){
       float s=length(q-L.xy-vec2(.10,.17)*L.z)/L.z;
       col*=1.-.42*L.w*smoothstep(1.32,.62,s);
@@ -234,84 +241,89 @@ void main(){
   O=vec4(col,1.)*A;
 }`;
 
-/* Inside the glass, following the light. */
-const FIBER = HEAD + `
-uniform vec4 Z;     // where we are, where the fiber ends, flow, brightness
-uniform vec3 H1,H2; // the light, and its darker edge
-uniform float Q;    // where the request is, some way ahead
-vec2 bend(float z){float k=smoothstep(0.,16.,Z.y-z);return k*vec2(sin(z*.115)*.95+.20*sin(z*.27+1.),cos(z*.095)*.75+.18*sin(z*.23));}
-float data(float z){float x=z*.55-Z.z*.55,i=floor(x),f=x-i;float a=step(.45,hash(vec2(i,3.))),b=step(.45,hash(vec2(i+1.,3.)));return mix(a,b,smoothstep(.72,1.,f));}
-vec3 wall(vec3 p,float t){
-  vec2 q=p.xy-bend(p.z);float a=atan(q.y,q.x)/TAU+p.z*.006;
-  float w=a*36.,k=floor(w);
-  float fil=0.;
-  for(int i=0;i<3;i++){float n=float(i)+1.;float fr=22.*n;float u=fract(a)*fr,c=floor(u),h=hash(vec2(c,n*31.));
-    float along=vn(vec2(p.z*(.10+.16*h)-Z.z*(.10+.3*h),c*7.+n*13.));
-    fil+=pow(sat(1.-abs(u-c-.5)*2.),6./n)*pow(along,5.)*(1.6/n)*step(.35,h);}
-  float d=data(p.z);
-  float glaze=.5+.5*vn(vec2(fract(a)*90.,p.z*.6));
-  float ring=smoothstep(.06,.0,abs(fract(p.z*.125)-.5)*2.-.0)*.12;
-  vec3 c=H2*(.012+.035*glaze)+(H1+.06)*fil*2.6*(.18+1.25*d)+H1*d*.16*glaze*glaze+H1*ring*.25;
-  float near=p.z-Q;near=1.1/(1.1+near*near);c+=(H1*(.22+.5*glaze)+(H1+.12)*fil*3.2)*near;  // the glass it is passing
-  return c;
-}
-bool trace(vec3 ro,vec3 rd,int n,out vec3 p,out float t){
-  t=0.;for(int i=0;i<n;i++){p=ro+rd*t;if(p.z>Z.y&&rd.z>0.)return false;float d=1.-length(p.xy-bend(p.z));if(d<.003)break;float e=.04;vec2 bv=(bend(p.z+e)-bend(p.z-e))/(2.*e);t+=max(d/(length(rd.xy-bv*rd.z)+.10),.004);if(t>90.){t=90.;break;}}
-  p=ro+rd*t;return !(p.z>Z.y&&rd.z>0.);
-}
-void main(){
-  vec2 uv=(vUv-.5)*R/min(R.x,R.y);
-  float z=Z.x;vec2 b0=bend(z);
-  vec3 ro=vec3(b0+vec2(sin(T*.5),cos(T*.4))*.12*smoothstep(0.,8.,Z.y-z),z);
-  vec3 f=normalize(vec3(bend(z+3.)-b0,3.)),r=normalize(cross(vec3(0,1,0),f)),u=cross(f,r);
-  float ro1=sin(z*.05)*.2*smoothstep(0.,16.,Z.y-z);uv=rot(ro1)*uv;
-  vec3 rd=normalize(f*.92+r*uv.x+u*uv.y);
-  vec3 p;float t;vec3 col;float al=1.;
-  if(trace(ro,rd,46,p,t)){
-    vec3 n=normalize(vec3(bend(p.z)-p.xy,0.));
-    col=wall(p,t);
-    // glass: the wall also mirrors the wall across from it
-    vec3 rr=reflect(rd,n),p2;float t2,fr=.12+.88*pow(1.-sat(dot(-rd,n)),4.);
-    if(trace(p+n*.02,rr,14,p2,t2))col=mix(col,wall(p2,t+t2)*1.15,fr*.62);
-    float fog=1.-exp(-t*.034);
-    float open=smoothstep(26.,4.,Z.y-z);
-    float heart=fog*fog*fog*(1.-open*.85);col=mix(col,H1*(1.1+.9*data(z+22.)),heart*.9);col+=(H1*.8+vec3(1.,.9,.85)*.9)*pow(fog,9.)*(1.-open)*2.2;
-        float lip=exp(-max(0.,Z.y-p.z)*2.2);col+=(H1*2.2+.6)*lip;
-  }else{
-    vec2 q=ro.xy+rd.xy*((Z.y-ro.z)/rd.z)-bend(Z.y);
-    float e=smoothstep(1.,.90,length(q));al=1.-e;col=(H1*2.6+.8)*al;
-  }
-  vec3 q=vec3(bend(Q),Q)-ro;float ah=dot(q,rd),of=length(q-rd*ah);
-  if(ah>0.&&(ah<t+.4||al<1.))col+=(H1*(.020/(.006+of*of)*.55+.30/(.30+of*of)*.35)+vec3(1.,.93,.88)*.0045/(.0016+of*of)*.6)*smoothstep(Z.y+3.,Z.y,Q);
-  O=vec4(col*Z.w,al)*A;
-}`;
-
 /* The Earth at night, lit from behind. */
 const SPACE = `
 uniform vec3 C,FW,RT,UP;uniform float F;`;
 const EARTH = HEAD + SPACE + `
 uniform sampler2D tx;uniform vec3 S,G;uniform float GA;
-uniform vec3 P0,HD;uniform vec4 J;uniform vec2 JT; // where the request set off and is now; the plane it travels in; how far it goes, how bright it is
+uniform vec3 P0,HD;uniform vec2 JT; // where the request set off and is now; how far the city dims around its path, and how bright that is
+uniform vec4 K;             // how high the camera is, that height again as |C|^2-1, how near we are (0 to 1), the way the streets run
+uniform vec3 C0,EE,NN;      // the camera measured from the data center, and east and north there
+uniform vec2 KA;            // where the request set off, in km from the data center
+uniform sampler2D rx,gx;uniform float MP; // roads and the request's path, already drawn; the city's water and how built-up it is; whether there is a real map
+const float KM=6371.;
+// Without a map, the streets are invented. They are drawn in a plane that bends a little, so that the grid isn't perfect. The route is worked out in the same plane.
+vec2 streets(vec2 p){p=rot(K.w)*p;return p+vec2(vn(p*.055+7.)-.5,vn(p*.055+31.)-.5)*3.2;}
+// a grid of streets s km apart. Once they are finer than a pixel they fade to their average, so nothing shimmers
+float grid(vec2 p,float s,float w,float px){vec2 g=abs(fract(p/s+.5)-.5)*s;float k=min(g.x,g.y),a=smoothstep(w+px,max(0.,w-px),k)*min(1.,w*2./px);return mix(a,min(1.,4.*w/s)*.8,smoothstep(.22,.5,px/s));}
+// km to a winding road: where a smooth noise crosses its middle value
+float winding(vec2 q,float f,float o){vec2 p=q*f+o;float e=.08,v=vn(p)-.5;vec2 g=vec2(vn(p+vec2(e,0.))-.5-v,vn(p+vec2(0.,e))-.5-v)/e;return abs(v)/max(length(g),.30)/f;}
+float road(float k,float w,float px){return smoothstep(w+px,max(0.,w-px),k)*min(1.,w*2./px);}
+// a city at night, for a view of tens of kilometres: p and px in km
+vec3 town(vec2 p,float px,float land){
+  vec2 q=streets(p),ab=-KA;float len=length(ab),one=step(len,110.);
+  float ra=length(p),rb=length(p-KA),rs=length(p-KA-ab*sat(dot(p-KA,ab)/max(dot(ab,ab),1e-4)));
+  float r=mix(min(ra,rb*1.35),rs,one),big=13.+.20*min(len,110.);
+  float den=exp(-pow(r/big,1.35)),patch0=fbm(q*.085+3.),mid=vn(q*.21+50.),fine=vn(q*.62+11.);
+  vec3 wd=vec3(0.);for(int i=0;i<3+HOLD;i++){float v=winding(q,i==0?.043:i==1?.036:.024,i==0?61.:i==1?91.:140.);if(i==0)wd.x=v;else if(i==1)wd.y=v;else wd.z=v;}
+  float m1=wd.x,m2=wd.y,water=wd.z,mw=min(m1,m2);   // two motorways and a river
+  // how built-up it is, from nothing to the middle of town, with no hard edge anywhere
+  float built=sat(den*1.35+(patch0-.5)*1.1+(mid-.5)*.45+(fine-.5)*.28+.22*exp(-mw*.8)*den-.10);built*=built*(1.6-.6*built);
+  float green=smoothstep(.62,.80,vn(q*.27+17.)*.8+fine*.2);built*=1.-.85*green;                        // parks
+  built*=smoothstep(.12,.40+px,water-.30*vn(q*.4+5.))*land;
+  vec2 dq=q/5.5+vec2(vn(q*.21),vn(q*.21+9.))*1.1,di=floor(dq);float dh=hash(di+21.);                    // districts, each laid out its own way
+  vec2 ql=rot(dh<.45?0.:dh<.75?.62:-.38)*q;
+  vec3 amber=vec3(1.,.47,.15),warm=vec3(1.,.70,.38),cool=vec3(.86,.92,1.);
+  vec3 lamp=mix(amber,warm,sat(vn(q*.33+70.)*1.5-.35));
+  float core=max(exp(-ra*ra/9.),.38*exp(-rb*rb/7.));lamp=mix(lamp,vec3(1.,.86,.68),sat(core));
+  float lamps=mix(1.,.15+2.6*pow(vn(ql*23.),2.),smoothstep(.16,.03,px));
+  vec3 c=lamp*grid(ql,.42,.014,px)*built*(.15+1.1*pow(hash(floor(ql/.42)+7.),2.))*.80*lamps;           // side streets
+  c+=lamp*grid(ql,.14,.009,px)*built*core*.65*lamps;                                                    // tighter in the middle of town
+  c+=mix(amber,warm,.35)*grid(q,2.,.026,px)*smoothstep(.02,.55,built)*(.25+1.1*vn(q*2.7)*vn(q*.8+30.)*1.6)*1.25*mix(1.,.5+vn(q*19.),smoothstep(.2,.05,px)); // main roads
+  float traffic=.55+.6*vn(vec2(mw*9.,dot(q,vec2(1.3,.7)))),faint=smoothstep(.02,.40,den)*mix(.2,1.,land);
+  c+=mix(amber,warm,.5)*(road(m1,.045,px)+road(m2,.036,px)*.7)*1.7*traffic*faint+amber*(.010/(.010+mw*mw))*.13*faint;  // motorways
+  vec2 i=floor(q*6.),f=fract(q*6.)-.5-(vec2(hash(i+1.),hash(i+2.))-.5)*.6;float hh=hash(i+33.),sz=max(px*6.,.09);
+  c+=mix(warm,cool,step(.6,hash(i+8.)))*step(1.-.20*built-.45*core*built,hh)*exp(-dot(f,f)/(sz*sz)*1.2)*min(1.,.05/(sz*sz))*(1.2+2.*core);  // big buildings
+  c+=lamp*built*(.016+.050*den+.13*core);                                                              // light in the haze above it
+  return c;
+}
+// a city with a map: real roads, with the light of the buildings between them
+vec3 mapped(vec2 p,float px,vec2 rd,float built,float land){
+  vec3 amber=vec3(1.,.50,.17),warm=vec3(1.,.80,.55);
+  float away=smoothstep(.10,.50,px);                      // from high up, thin roads fade, so the light of the whole city carries it
+  vec3 c=(amber*rd.x+warm*rd.y)*(1.9+3.4*away);
+  for(int k=0;k<2+HOLD;k++){float s=k==0?9.:23.;vec2 i=floor(p*s),f=fract(p*s)-.5-(vec2(hash(i+1.),hash(i+2.))-.5)*.7;float z=max(px*s*.8,.10),h=hash(i+33.);
+    c+=mix(amber,vec3(.92,.94,1.),step(.72,hash(i+8.)))*step(1.-.55*built,h)*exp(-dot(f,f)/(z*z))*min(1.,.012/(z*z))*land*(k==0?1.1:.7);}
+  return c+mix(amber,warm,.3)*built*land*(.020+.075*built)*(1.+7.*away);
+}
 vec2 ll(vec3 n){return vec2(atan(n.y,n.x)/TAU+.5,.5-asin(clamp(n.z,-1.,1.))/3.14159265);}
 float relief(vec3 n){vec2 q=ll(n)*vec2(2.,1.);return fbm(q*60.)*.45+fbm(q*260.)*.40+vn(q*1900.)*.15;}
 void main(){
   vec2 uv=(vUv-.5)*R/R.y;
   vec3 rd=normalize(FW*F+RT*uv.x+UP*uv.y);
-  float b=dot(C,rd),c=dot(C,C)-1.,h=b*b-c;
+  float b=dot(C,rd),c=K.y,h=b*b-c;
   vec3 col=vec3(0.);
   float ca=sqrt(max(0.,dot(C,C)-b*b));           // how close the ray passes to the centre
   float sunny=dot(normalize(C+rd*max(0.,-b)),S);
   vec3 air=vec3(.16,.42,1.);
   if(h>0.&&b<0.){
-    float t=-b-sqrt(h);vec3 n=C+rd*t;vec2 q=ll(n);
+    float t=c/(-b+sqrt(h));vec3 n=C+rd*t;vec2 q=ll(n);   // written this way round so it stays exact close to the ground
     float px=t/(R.y*F)*2048./TAU*1.0/max(.12,dot(n,-rd));
     float lod=clamp(log2(px),0.,5.);
     // the outlines are coarse, so wear the coast a little with noise
     vec2 wob=(vec2(fbm(q*vec2(900.,450.)),fbm(q*vec2(900.,450.)+37.))-.5)*.0022;
     vec4 tx0=textureLod(tx,q+wob,lod);
-    float land=smoothstep(.38,.62,tx0.r),near=textureLod(tx,q,max(lod,3.2)).r;
-    float r0=relief(n);vec3 ex=normalize(cross(vec3(0,0,1),n)),ny=cross(n,ex);float ep=.004;
-    float gx=relief(normalize(n+ex*ep))-r0,gy=relief(normalize(n+ny*ep))-r0;
+    float land=max(smoothstep(.38,.62,tx0.r),smoothstep(-.978,-.984,n.z)),near=textureLod(tx,q,max(lod,2.4)).r;
+    vec3 g0=C0+rd*t;vec2 km=vec2(dot(g0,EE),dot(g0,NN))*KM;float kpx=t/(R.y*F)*KM/max(.25,dot(n,-rd)); // km from the middle of the trip, and km per pixel
+    vec4 rd0=texelFetch(rx,ivec2(gl_FragCoord.xy),0);float inside=0.,mine=0.,soft=0.,deep=1.-smoothstep(0.,.30,near);vec2 gm=vec2(0.);
+    if(MP*K.z>0.){
+      float in0=smoothstep(0.,.35,K.z),r=length(km),N=float(textureSize(gx,0).x);inside=smoothstep(38.,30.,r)*in0;vec2 mq=vec2(km.x,-km.y);
+      gm=textureLod(gx,mq/80.+.5,log2(max(1.,kpx*N/80.))).rg;float e=.5-min(.3,.02/kpx),wide=textureLod(gx,mq/280.+.5,log2(max(1.,kpx*N/280.))).b;
+      mine=smoothstep(138.,112.,r)*in0;soft=smoothstep(460.,130.,r)*smoothstep(1.2,.55,kpx)*in0;land=mix(mix(land,1.-smoothstep(.3,.7,wide),mine),1.-smoothstep(e,1.-e,gm.r),inside);
+      deep=mix(deep,smoothstep(.55,1.,textureLod(gx,mq/280.+.5,log2(N/280.*5.)).b),mine);}   // away from the shore
+    vec3 ex=normalize(cross(vec3(0,0,1),n)),ny=cross(n,ex),rl=vec3(0.);
+    for(int i=0;i<3+HOLD;i++){float v=relief(normalize(n+(i==0?vec3(0.):i==1?ex:ny)*.004));if(i==0)rl.x=v;else if(i==1)rl.y=v;else rl.z=v;}
+    float flat1=smoothstep(.995,.95,abs(n.z)),r0=mix(.5,rl.x,flat1),gx=(rl.y-rl.x)*flat1,gy=(rl.z-rl.x)*flat1;   // the noise pinches at the poles
     vec3 bn=normalize(n-(ex*gx+ny*gy)*land*1.15);
     float day=dot(n,S);
     float lit=smoothstep(-.02,.34,dot(bn,S))*.8;
@@ -319,7 +331,7 @@ void main(){
     float ml=sat(dot(bn,moon));
     float lat=abs(n.z);
     vec3 soil=mix(vec3(.20,.24,.13),vec3(.46,.36,.22),smoothstep(.35,.7,r0+.25*(1.-abs(lat-.4)*3.)));
-    soil=mix(soil,vec3(.8,.85,.92),smoothstep(.86,.97,lat+.12*r0));
+    soil=mix(soil,vec3(.8,.85,.92),smoothstep(.86,.97,lat+.12*r0-.10*K.z));
     vec3 sea=vec3(.010,.030,.060);
     vec3 alb=mix(sea,soil,land);
     float spec=pow(sat(dot(reflect(rd,n),moon)),7.)*(1.-land);
@@ -330,31 +342,34 @@ void main(){
     col+=alb*vec3(1.6,1.35,1.1)*lit+glint*vec3(1.3,.9,.6)*.4*step(0.,day);
     col+=vec3(1.1,.34,.10)*smoothstep(.07,.0,abs(day-.02))*.045;
     // shallow water at the coasts
-    col+=vec3(.03,.10,.16)*(1.-land)*smoothstep(.05,.5,near)*(.35+.6*ml);
+    col+=vec3(.03,.10,.16)*(1.-land)*smoothstep(.05,.5,near)*(.35+.6*ml)*(1.-.8*K.z);
     float ngt=1.-smoothstep(-.05,.18,day);
     // ground around each data center city
     float gl=textureLod(tx,q,max(lod,1.)).g;
-    float fineG=vn(q*vec2(6400.,3200.))*.6+vn(q*vec2(2300.,1150.))*.4,sprawl=vn(q*vec2(520.,260.))*.6+vn(q*vec2(1100.,550.))*.55;
-    gl*=smoothstep(.12,.80,sprawl);float town=smoothstep(.45,.95,fineG*.68+gl*.70);
-    col+=vec3(1.,.62,.28)*(gl*town*2.6+gl*gl*.30)*(.12+.88*land)*ngt;
+    vec2 gq=q*vec2(1100.,550.),gw=vec2(fbm(gq*3.),fbm(gq*3.+19.))-.5;                       // bent, so the patches have no straight sides
+    float sprawl=fbm(gq+gw*2.2),fineG=fbm(gq*9.+gw*7.);
+    gl*=smoothstep(.22,.62,sprawl);float townAt=smoothstep(.50,.98,fineG*.72+gl*.72)*mix(.72,.25+1.5*pow(vn(gq*46.),1.6),smoothstep(3.,.8,kpx));
+    col+=vec3(1.,.62,.28)*(gl*townAt*2.6+gl*gl*.30)*(.03+.97*land)*ngt*(1.-mix(smoothstep(.10,.92,K.z),max(soft,.8*smoothstep(.5,1.,K.z)),MP));
+    if(K.z>0.){if(MP>.5)col=col*(1.-.40*K.z*soft*land)+K.z*mine*(1.-JT.x)*mapped(km,kpx,rd0.rg,gm.g,land)+K.z*(1.-land)*mix(vec3(.004,.012,.024),vec3(-.002,-.004,-.004),deep);
+      else col=mix(col,col*.6+town(km,kpx,mix(.55,1.,land))*(1.-JT.x),K.z);}
     // cloud
     vec2 cq=q*vec2(9.,5.)+vec2(T*.002,0.);float cw=fbm(cq+fbm(cq*2.)*1.4);
     float cl=smoothstep(.52,.86,cw)*(.6+.6*fbm(q*vec2(120.,60.)))*smoothstep(0.,.05,min(q.x,1.-q.x)); // the noise doesn't meet itself at the date line
-    float cv=cl*.55*smoothstep(.02,.35,length(n-G)+.02);
+    float cv=cl*.55*smoothstep(.02,.35,length(n-G)+.02)*smoothstep(.03,.6,K.x);
     col=mix(col,vec3(.24,.32,.48)*(.05+.5*ml)+vec3(1.5,1.25,1.05)*lit,cv);
     float fr=pow(1.-sat(dot(n,-rd)),3.2);
     col+=air*fr*(.16+1.5*smoothstep(-.35,.5,day))+vec3(1.,.5,.25)*fr*.6*smoothstep(.25,.0,abs(day))*.6;
     // the request lands
-    float gd=acos(clamp(dot(n,G),-1.,1.));
-    col+=vec3(1.,.16,.05)*GA*(.0009/(.00012+gd*gd))*.10;
-    // its path, laid a little unevenly, as cables are
-    float pw=max(t/(R.y*F),.0003);
-    if(J.w>.0004){float th=atan(dot(n,cross(J.xyz,P0)),dot(n,P0)),s1=sat(th/JT.x),off=dot(n,J.xyz)+(fbm(vec2(th*22.,3.))-.5)*.05*min(JT.x,.6)*sin(s1*3.14159);
-      float on=smoothstep(-pw,pw,th)*smoothstep(J.w+pw,J.w-pw,th);
-      col+=vec3(1.,.13,.04)*on*JT.y*(smoothstep(pw*2.4,pw*.4,abs(off))*2.2+pw*pw*9./(pw*pw*9.+off*off)*.42);}
-    float hd=acos(clamp(dot(n,HD),-1.,1.))/pw,sd=acos(clamp(dot(n,P0),-1.,1.))/pw;
-    col+=JT.y*(vec3(1.,.16,.05)*(2.6*exp(-hd*hd*.012)+60./(60.+hd*hd)*.8)+vec3(1.,.8,.7)*exp(-hd*hd*.07)*2.);
-    col+=JT.y*vec3(1.,.16,.05)*exp(-sd*sd*.10)*1.4;
+    float pw=t/(R.y*F),gd=length(n-G)/K.x*1.4;
+    col+=vec3(1.,.16,.05)*GA*(.0009/(.00016+gd*gd))*.10;
+    // its path, dimming what's under it so the red reads
+    if(rd0.b>.002){float q=9.*(1./rd0.b-1.);col*=1.-mix(.35,.75,K.z)*exp(-q/22.);
+      col+=JT.y*(vec3(1.,.11,.03)*(rd0.a*mix(2.4,5.,K.z)+rd0.b*mix(.42,.85,K.z))+vec3(1.,.70,.55)*pow(rd0.a,4.5)*mix(.5,2.,K.z));}
+    float hd=length(n-HD)/pw,sd=length(n-P0)/pw;
+    col*=1.-K.z*JT.y*(.80*exp(-hd*hd*.0011)+.55*exp(-sd*sd*.004)*(1.-exp(-hd*hd*.0011)));   // the city dims around it, so the red reads
+    hd/=1.+.9*K.z;
+    col+=JT.y*(vec3(1.,.16,.05)*(3.2*exp(-hd*hd*.008)+110./(110.+hd*hd)*1.0)+vec3(1.,.8,.7)*exp(-hd*hd*.05)*3.);
+    col+=JT.y*vec3(1.,.16,.05)*(exp(-sd*sd*.035)*2.2+40./(40.+sd*sd)*.5);
   }else{
     vec3 a=abs(rd);vec2 s=(a.z>.5?rd.xy/rd.z:a.x>a.y?rd.yz/rd.x+7.:rd.xz/rd.y+13.)*170.;
     float st=hash(s);vec2 sf=fract(s)-.5;
@@ -366,10 +381,51 @@ void main(){
   O=vec4(col,1.)*A;
 }`;
 
+/* Roads, and the path the request takes, as lines on the globe. They go into a picture of their own, where the brightest wins,
+   so lines that cross or join don't add up. Red: amber light. Green: whiter light. Blue: the glow of the path. Alpha: its core. */
+const LINE_V = `#version 300 es
+precision highp float;layout(location=0) in vec3 a;layout(location=1) in vec3 b;layout(location=2) in vec2 info;
+uniform vec3 C0,EE,NN,FW,RT,UP,G;uniform float F,PATH;uniform vec2 R;
+flat out vec2 vA;flat out vec2 vB;flat out vec2 vI;flat out float vW;flat out float vK;out vec2 vP;out vec2 vM;out float vH;
+void main(){
+  vec3 da=a-C0,db=b-C0;float za=dot(da,FW),zb=dot(db,FW),z=min(za,zb);gl_Position=vec4(2.,2.,2.,1.);if(z<1e-5)return;
+  vA=vec2(dot(da,RT),dot(da,UP))/za*F*R.y+R*.5;vB=vec2(dot(db,RT),dot(db,UP))/zb*F*R.y+R*.5;vI=info;
+  vK=(za+zb)*.5*6371./(F*R.y);                              // km across one pixel
+  float w=info.x<.5?.045:info.x<1.5?.028:info.x<2.5?.021:info.x<3.5?.014:info.x<4.5?.008:info.x<5.5?.045:7.5-(info.x-6.)*1.45; // the last are towns, by size
+  vW=PATH>.5?max(PATH,.035/vK):w/vK;
+  float edge=PATH>.5?vW*14.:max(vW,.5)+1.;vec2 d=vB-vA;float l=length(d);d=l>1e-4?d/l:vec2(1.,0.);
+  vec2 s=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;vP=(s.x<0.?vA:vB)+(d*s.x+vec2(-d.y,d.x)*s.y)*edge;  // towns have no length, so d is (1, 0) for them
+  vec3 o=s.x<0.?a:b;vM=vec2(dot(o,EE),dot(o,NN))*6371.;if(info.x>5.5)vM+=s*edge*vK;vH=dot(o+G,C0+G)-1.;  // above 0, it's on the near side of the globe
+  gl_Position=vec4(vP/R*2.-1.,0.,1.);
+}`;
+const LINE_F = `#version 300 es
+precision highp float;flat in vec2 vA;flat in vec2 vB;flat in vec2 vI;flat in float vW;flat in float vK;in vec2 vP;in vec2 vM;in float vH;out vec4 O;
+uniform float PATH;uniform vec3 WR;                          // how far the request has got, and how long the lit stretch behind it is, in km
+#define sat(x) clamp(x,0.,1.)
+float hash(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
+float vn(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
+void main(){
+  vec2 e=vB-vA,w=vP-vA;float k=clamp(dot(w,e)/max(dot(e,e),1e-6),0.,1.),d=length(w-e*k);
+  if(PATH>.5){
+    float at=mix(vI.x,vI.y,k),on=smoothstep(WR.x+vK,WR.x-vK,at)*smoothstep(-.0004,.0006,vH)*(.60+.40*exp(-(WR.x-at)/WR.y)),q=d*d/(vW*vW);
+    O=vec4(0.,0.,on*9./(9.+q)*smoothstep(14.,9.,sqrt(q)),on*exp(-q));return;
+  }
+  float kind=vI.x,line=smoothstep(vW+.75,max(0.,vW-.75),d)*min(1.,vW*2.);
+  if(kind>5.5){                                             // a town seen from far off: a patch of small lights
+    float r=d/vW,m=length(vM),k2=vK<.12?2.6:1.3,z=max(vK*k2*.75,.17);vec2 q=vM*k2,f=fract(q)-.5-(vec2(hash(floor(q)+1.7),hash(floor(q)+9.2))-.5)*.6;
+    float lamp=step(1.-.85*exp(-r*r*5.),hash(floor(q)+31.))*exp(-dot(f,f)/(z*z))*(.5+.8*hash(floor(q)+77.));
+    float s=mix(lamp*.75+exp(-r*r*7.)*.10,exp(-r*r*9.)*.5,smoothstep(.3,1.1,vK))*smoothstep(27.,36.,m)*smoothstep(140.,115.,m)*smoothstep(1.,.8,r);O=vec4(s,s*.55,0.,0.);return;
+  }
+  float level=kind>4.5?.62:kind<.5?.95:kind<1.5?.72:kind<2.5?.50:kind<3.5?.34:.22,near=smoothstep(.10,.02,vK);
+  float lamps=mix(1.,.35+1.5*vn(vM*19.),near)*(.60+.80*vn(vM*.9+vI.y*40.));   // street lamps, and busier and quieter stretches
+  float white=kind<.5?.22:.25+.55*vI.y;
+  O=vec4(vec2(1.-white,white)*line*level*lamps*(kind>4.5?smoothstep(32.5,34.,length(vM))*smoothstep(141.,115.,length(vM)):kind<.5?smoothstep(34.,32.5,length(vM)):smoothstep(34.,25.,length(vM))),0.,0.);
+}`;
+
 /* One light for every city where Cloudflare lists a data center. */
 const CITY_V = `#version 300 es
 precision highp float;in vec3 pos;in float rnd;
-uniform vec3 C,FW,RT,UP,G;uniform float F,SPREAD,T;uniform vec2 R;out float vB;out float vS;
+uniform vec3 C,FW,RT,UP,G;uniform float F,SPREAD,T,NEAR;uniform vec2 R;out float vB;out float vS;
 void main(){
   vec3 d=pos*1.001-C;float z=dot(d,FW);
   vec2 q=vec2(dot(d,RT),dot(d,UP))/z*F;q.x*=R.y/R.x;
@@ -377,7 +433,7 @@ void main(){
   float ang=acos(clamp(dot(pos,G),-1.,1.));
   float on=smoothstep(ang-.05,ang+.05,SPREAD*3.3);
   float front=exp(-pow((SPREAD*3.3-ang)*9.,2.))*step(SPREAD,.995);
-  vB=vis*(on*(.55+.45*rnd)+front*2.)*(.9+.1*sin(T*2.+rnd*40.));vS=z>0.?1.:0.;
+  vB=vis*(on*(.55+.45*rnd)+front*2.)*(.9+.1*sin(T*2.+rnd*40.))*(1.-NEAR);vS=z>0.?1.:0.;
   gl_Position=vec4(q*2.,0.,1.);
   gl_PointSize=vB*vS>.001?clamp(R.y*.030/z,5.,R.y*.05)*(1.+front):0.;
 }`;
@@ -537,13 +593,18 @@ const v3 = {
   cross: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
   norm: (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; },
 };
+// The middle of the fiber the light runs in, as in CABLE: 0 is the red one, for the way out, and 1 the blue one, for the way home.
+const fiberAt = (i, x) => {
+  const s = smooth(seg(x, 6.3, 12.8)), a = 5.06 - i * 0.69813, e = [0.235 * Math.cos(a), 0.235 * Math.sin(a)], w = Math.sin(x * 0.5 + i * 2.4), k = 1 + 2.3 * s, b = 0.35 * s * w;
+  return [0.20 * Math.sin(x * 0.23) + 0.05 * Math.sin(x * 0.61 + 2) + k * (e[0] - b * e[1]) + s * (0.07 * w - 0.12 * s), 0.24 * Math.sin(x * 0.17 + 1) + k * (e[1] + b * e[0]) + s * (0.05 - 0.10 * w * w)];
+};
 const onSphere = (lat, lon) => {
   const a = (lat * Math.PI) / 180, o = (lon * Math.PI) / 180;
   return [Math.cos(a) * Math.cos(o), Math.cos(a) * Math.sin(o), Math.sin(a)];
 };
 // the part of a great circle from a to b, k of the way along
 function along(a, b, k) {
-  const w = Math.acos(clamp(v3.dot(a, b), -1, 1)); if (w < 0.002 || w > 3.13) return k < 0.5 ? a : b;
+  const w = Math.acos(clamp(v3.dot(a, b), -1, 1)); if (w < 1e-6 || w > 3.13) return k < 0.5 ? a : b;
   return v3.add(v3.mul(a, Math.sin((1 - k) * w) / Math.sin(w)), v3.mul(b, Math.sin(k * w) / Math.sin(w)));
 }
 const RED = [1, 0.10, 0.03], GREEN = [0.05, 1, 0.36], BLUE = [0.06, 0.22, 1], BLUE_LIGHT = [0.10, 0.34, 1];
@@ -560,7 +621,7 @@ export function createFilm(canvas) {
   gl.getExtension("OES_texture_float_linear");
 
   /* programs: started together, checked later, so compiling never blocks the page */
-  const sources = { page: [VERT, PAGE], down: [VERT, DOWN], up: [VERT, UP], final: [VERT, FINAL], chip: [VERT, CHIP], room: [VERT, HEAD + ROOM], street: [VERT, HEAD + STREET], glass: [VERT, HEAD + GLASS], fiber: [VERT, FIBER], earth: [VERT, EARTH], city: [CITY_V, CITY_F], aisle: [VERT, AISLE] };
+  const sources = { page: [VERT, PAGE], down: [VERT, DOWN], up: [VERT, UP], final: [VERT, FINAL], chip: [VERT, CHIP], room: [VERT, HEAD + ROOM], street: [VERT, HEAD + STREET], glass: [VERT, HEAD + CABLE], lens: [VERT, HEAD + LENS], earth: [VERT, EARTH], line: [LINE_V, LINE_F], city: [CITY_V, CITY_F], aisle: [VERT, AISLE] };
   const prog = {};
   function begin(name) {
     const p = gl.createProgram();
@@ -585,12 +646,12 @@ export function createFilm(canvas) {
   for (const n of ["page", "down", "up", "final"]) begin(n);
   function warm() { for (const n in sources) if (!prog[n]) begin(n); }
   // How far the film can run for now: up to the first scene whose shader is still compiling.
-  const needs = [["chip", 1.54], ["room", AT.room - 0.1], ["street", AT.street - 0.02], ["glass", AT.glass - 0.03], ["fiber", AT.tunnel - 0.08], ["earth", AT.tunnel + 0.45], ["city", AT.tunnel + 0.45], ["aisle", AT.hall]];
+  const needs = [["chip", 1.54], ["room", AT.room - 0.1], ["street", AT.street - 0.02], ["glass", AT.glass - 0.03], ["lens", AT.glass - 0.03], ["earth", AT.globe - 0.06], ["line", AT.globe - 0.06], ["city", AT.globe - 0.06], ["aisle", AT.hall]];
   const settled = (n) => prog[n] && (ready(n) || prog[n].ok === false);
   function reach() { for (const [n, at] of needs) if (!settled(n)) return at - 0.02; return LENGTH; }
   const broken = () => Object.values(prog).some((o) => o.ok === false);
 
-  const F1 = new Set(["T", "A", "Y", "X", "Q", "E", "F", "GA", "SPREAD", "W", "BL", "TN", "CA", "GR", "VG"]);
+  const F1 = new Set(["NEAR", "T", "A", "Y", "X", "Q", "E", "F", "GA", "SPREAD", "W", "MP", "PATH", "BL", "TN", "CA", "GR", "VG"]);
   function use(name, values) {
     const o = prog[name]; gl.useProgram(o.p);
     for (const k in values) {
@@ -617,9 +678,15 @@ export function createFilm(canvas) {
   const text = { name: texture(gl.LINEAR, true), time: texture(gl.LINEAR, true) }, map = texture(gl.LINEAR, true);
   gl.bindTexture(gl.TEXTURE_2D, map); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
   for (const t of [text.name, text.time, map]) blank(t, [0, 0, 0, 255]);
+  const screen = texture(gl.LINEAR); blank(screen, [255, 255, 255, 255]);
   function setText(which, source) {
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.bindTexture(gl.TEXTURE_2D, text[which]); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, source); gl.generateMipmap(gl.TEXTURE_2D);
+  }
+  // What the loupe sees. With x and y, only that part of the picture is replaced.
+  function setScreen(source, x, y) {
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.bindTexture(gl.TEXTURE_2D, screen);
+    if (x === undefined) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, source); else gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, gl.RGBA, gl.UNSIGNED_BYTE, source);
   }
   function setMap(source) { gl.bindTexture(gl.TEXTURE_2D, map); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, source); gl.generateMipmap(gl.TEXTURE_2D); }
 
@@ -633,10 +700,34 @@ export function createFilm(canvas) {
     gl.bindVertexArray(null); cityCount = list.length;
   }
 
-  let W = 0, H = 0, PW = 1, PH = 1, chain = [];
+  /* lines on the globe: the roads of one city, and the request's path */
+  function lines() {
+    const vao = gl.createVertexArray(), buf = gl.createBuffer(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    [[0, 3, 0], [1, 3, 12], [2, 2, 24]].forEach(([at, n, from]) => { gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, n, gl.FLOAT, false, 32, from); gl.vertexAttribDivisor(at, 1); });
+    gl.bindVertexArray(null);
+    return { n: 0, set(d) { gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW); this.n = d.length / 8; }, draw() { if (this.n) { gl.bindVertexArray(vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.n); } } };
+  }
+  const roads = lines(), path = lines(), land = texture(gl.LINEAR, true); blank(land, [0, 0, 0, 255]);
+  // A city's map: its roads as [x, y, x, y, kind, own number] in km from the middle, a picture of its water, and a way to find a route.
+  // One that arrives while the globe is already coming down waits, so that nothing changes in view.
+  let city = null, coming, cables = null, laid;
+  function setCity(m) { coming = m; }
+  // For a trip too long for a city's map: the way there along real cables, as points on a globe of radius 1.
+  function setWay(w) { laid = w; }
+  const isFar = (p, q) => apart(onSphere(p.la, p.lo), onSphere(q.la, q.lo)) >= NEAR_KM;
+  function arrive() {
+    if (laid !== undefined) { cables = laid; laid = undefined; trip = null; }
+    if (coming === undefined) return;
+    city = coming; coming = undefined; trip = null; if (!city) return;
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.bindTexture(gl.TEXTURE_2D, land); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, gl.RGB, gl.UNSIGNED_BYTE, city.ground); gl.generateMipmap(gl.TEXTURE_2D);
+    const s = city.segments, d = new Float32Array((s.length / 6) * 8), o = ground(goal); for (let i = 0, j = 0; i < s.length; i += 6, j += 8) { d.set(o.off(s[i], s[i + 1]), j); d.set(o.off(s[i + 2], s[i + 3]), j + 3); d[j + 6] = s[i + 4]; d[j + 7] = s[i + 5]; }
+    roads.set(d);
+  }
+
+  let W = 0, H = 0, PW = 1, PH = 1, chain = [], macro0 = null, traced = null;
   const LEVELS = 6;
-  function target(w, h) {
-    const tex = texture(gl.LINEAR); gl.bindTexture(gl.TEXTURE_2D, tex);
+  function target(w, h, mips) {
+    const tex = texture(gl.LINEAR, mips); gl.bindTexture(gl.TEXTURE_2D, tex);
     if (HALF) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
     else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
@@ -647,8 +738,9 @@ export function createFilm(canvas) {
     PW = pw; PH = ph; w = Math.max(2, Math.round(w)); h = Math.max(2, Math.round(h));
     if (w === W && h === H) return;
     W = w; H = h; canvas.width = w; canvas.height = h;
-    for (const c of chain) { gl.deleteTexture(c.tex); gl.deleteFramebuffer(c.fb); }
-    chain = [target(w, h)];
+    for (const c of [...chain, macro0, traced]) if (c) { gl.deleteTexture(c.tex); gl.deleteFramebuffer(c.fb); }
+    traced = null;
+    chain = [target(w, h)]; macro0 = target(Math.round(w * 0.74), Math.round(h * 0.74), true); // mostly out of focus, so it can be drawn smaller
     for (let i = 1; i <= LEVELS; i++) chain.push(target(Math.max(2, w >> i), Math.max(2, h >> i)));
   }
 
@@ -656,44 +748,113 @@ export function createFilm(canvas) {
   let goal = { la: 43.7, lo: -79.6 }, home = goal, dot = [0, 0, 10];
   // from: roughly where the visitor is. Without it, the globe opens over the data center itself,
   // and if the data center isn't on the map, it stays over the visitor.
-  function setGoal(la, lo, from) { goal = { la, lo }; home = from || goal; }
+  function setGoal(la, lo, from) { goal = { la, lo }; home = from || { la: null, lo: null }; trip = null; city = cables = null; coming = laid = undefined; roads.n = 0; }
   function setDot(x, y, half = 10) { dot = [x, y, half]; }
 
   /* ---------- the Earth's camera ---------- */
-  // It opens low over where the request set off, climbs until the cities are in view, and comes down on the one that answered.
+  // The same noise as in the shaders, so the route here follows the streets drawn there.
+  function vn(x, y) { const i = Math.floor(x), j = Math.floor(y), a = smooth(x - i), b = smooth(y - j); return lerp(lerp(hash(i, j), hash(i + 1, j), a), lerp(hash(i, j + 1), hash(i + 1, j + 1), a), b); }
+  const KM = 6371, NEAR_KM = 110;
+  const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * KM; // near enough, for short distances
+  let trip = null;
+  // A flat map centred on p. off: how far a point on it, in km east and north, is from p. flat: the other way round.
+  function ground(p) {
+    const o = Array.isArray(p) ? p : onSphere(p.la, p.lo), E = v3.norm(v3.cross([0, 0, 1], o)), N = v3.cross(o, E);
+    const off = (x, y) => { x /= KM; y /= KM; const d = x * x + y * y, h = -d / (1 + Math.sqrt(Math.max(0, 1 - d))); return [E[0] * x + N[0] * y + o[0] * h, E[1] * x + N[1] * y + o[1] * h, E[2] * x + N[2] * y + o[2] * h]; };
+    return { o, E, N, off, lift: ([x, y]) => v3.norm(v3.add(o, off(x, y))), flat: (q) => { const d = v3.add(q, v3.mul(o, -1)); return [v3.dot(d, E) * KM, v3.dot(d, N) * KM]; } };
+  }
+  const long = (w) => w.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - w[i - 1][0], p[1] - w[i - 1][1]) : 0), 0);
+  // The way through the city, in km from the data center. The start is only known to about 10 km, so it moves to the nearest road.
+  function streetsTo(from, seed) {
+    const near = Math.hypot(...from) < 3.2, turn = 0.15 + 0.35 * hash(seed, 5);
+    if (city) {
+      if (!near) { const w = city.route(from); return Math.hypot(w[0][0] - from[0], w[0][1] - from[1]) > Math.max(10, 0.15 * Math.hypot(...from)) ? [from, ...w] : w; }
+      // On top of the data center, begin a few streets away instead, so there is a trip to see: wherever the roads lead there most directly.
+      let best = null, least = Infinity;
+      for (let i = 0; i < 12; i++) { const h = (hash(seed, 3) + i / 12) * 2 * Math.PI, at = [4.6 * Math.sin(h), 4.6 * Math.cos(h)], w = city.route(at), l = long(w) + 4 * Math.hypot(w[0][0] - at[0], w[0][1] - at[1]) + 4 * Math.abs(Math.hypot(...w[0]) - 4.6); if (l < least) { least = l; best = w; } }
+      return best;
+    }
+    if (near) { const w = 0.5 + 1.2 * hash(seed, 3); from = [4.6 * Math.sin(w), 4.6 * Math.cos(w)]; }
+    const bend = ([x, y]) => { const c = Math.cos(turn), s = Math.sin(turn), p = [x * c - y * s, x * s + y * c]; return [p[0] + (vn(p[0] * 0.055 + 7, p[1] * 0.055 + 7) - 0.5) * 3.2, p[1] + (vn(p[0] * 0.055 + 31, p[1] * 0.055 + 31) - 0.5) * 3.2]; };
+    // from the plane of the streets back to the map, by trying and correcting
+    const unbend = ([x, y]) => { const c = Math.cos(turn), s = Math.sin(turn); let p = [x, y]; for (let i = 0; i < 6; i++) p = [x - (vn(p[0] * 0.055 + 7, p[1] * 0.055 + 7) - 0.5) * 3.2, y - (vn(p[0] * 0.055 + 31, p[1] * 0.055 + 31) - 0.5) * 3.2]; return [p[0] * c + p[1] * s, -p[0] * s + p[1] * c]; };
+    // along the main roads, which are 2 km apart: out of one end's street, across, along, across again, into the other's
+    const p = bend(from), q = bend([0, 0]), snap = (x) => Math.round(x / 2) * 2, k = 0.35 + 0.3 * hash(seed, 9);
+    let way;
+    if (Math.abs(q[0] - p[0]) > Math.abs(q[1] - p[1])) { const y0 = snap(p[1]), x1 = snap(lerp(p[0], q[0], k)), y1 = snap(q[1]); way = [p, [p[0], y0], [x1, y0], [x1, y1], [q[0], y1], q]; }
+    else { const x0 = snap(p[0]), y1 = snap(lerp(p[1], q[1], k)), x1 = snap(q[0]); way = [p, [x0, p[1]], [x0, y1], [x1, y1], [x1, q[1]], q]; }
+    const out = [from]; way.forEach((b, i) => { if (!i) return; const a = way[i - 1], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1])); for (let j = 1; j <= n; j++) out.push(unbend([lerp(a[0], b[0], j / n), lerp(a[1], b[1], j / n)])); });
+    return out;
+  }
+  // Everything about the trip that doesn't change while the camera moves.
+  function plan() {
+    const known = goal.la != null, begun = home.la != null, seed = Math.round(goal.la * 7 + goal.lo * 3) || 1;
+    const b = known ? onSphere(goal.la, goal.lo) : begun ? onSphere(home.la, home.lo) : onSphere(15, 0), at = ground(b);
+    let a = begun ? onSphere(home.la, home.lo) : b, way = [b];
+    const near = known && begun && apart(a, b) < NEAR_KM;
+    if (near) { way = streetsTo(at.flat(a), seed).map(at.lift); a = way[0]; }
+    else if (known && begun && cables) way = cables;
+    else if (known && begun) { const n = 96; way = Array.from({ length: n + 1 }, (_, i) => v3.norm(along(a, b, i / n))); }
+    const S = [0]; for (let i = 1; i < way.length; i++) S.push(S[i - 1] + apart(way[i], way[i - 1]));
+    const sum = S[S.length - 1], moved = sum > 0.4;
+    const d = new Float32Array(Math.max(0, way.length - 1) * 8); for (let i = 1; i < way.length; i++) { d.set(v3.add(way[i - 1], v3.mul(b, -1)), i * 8 - 8); d.set(v3.add(way[i], v3.mul(b, -1)), i * 8 - 5); d[i * 8 - 2] = S[i - 1]; d[i * 8 - 1] = S[i]; }
+    path.set(d);
+    const spot = (s) => { let lo = 0, hi = way.length - 1; if (!hi) return way[0]; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (S[m] <= s) lo = m; else hi = m; } return v3.norm(v3.mix(way[lo], way[hi], clamp((s - S[lo]) / Math.max(1e-6, S[hi] - S[lo])))); };
+    // the middle of the path, and how wide and tall it is from there
+    const far = Math.max(2 * Math.asin(clamp(apart(a, b) / KM / 2)), (0.75 * sum) / KM), o = ground(moved && far < 3.1 ? v3.norm(v3.add(a, b)) : a), box = [1e9, -1e9, 1e9, -1e9];
+    for (const p of way) { const q = o.flat(p); box[0] = Math.min(box[0], q[0]); box[1] = Math.max(box[1], q[0]); box[2] = Math.min(box[2], q[1]); box[3] = Math.max(box[3], q[1]); }
+    trip = { known, begun, a, b, far, moved, near, at, sum, spot, mid: far > 1 ? o.o : o.lift([(box[0] + box[1]) / 2, (box[2] + box[3]) / 2]), wide: (box[1] - box[0]) / KM, tall: (box[3] - box[2]) / KM, turn: 0.15 + 0.35 * hash(seed, 5) };
+  }
+  // It opens on the whole Earth, comes down over where the request set off to a height that suits the length of the
+  // trip, waits while the request travels, and drops onto the data center that answered. It never climbs back up.
+  // When the data center isn't in the list, it still comes down to where the request set off, and stays there.
   function earthCamera(u) {
-    const e = u - AT.globe, known = goal.la != null, begun = home.la != null, v = begun ? onSphere(home.la, home.lo) : onSphere(15, 0), g = known ? onSphere(goal.la, goal.lo) : v;
-    const run = inOut(seg(e, 0.92, 1.56)), down = known ? smooth(seg(e, 1.32, 2)) : 0, high = smooth(seg(e, 0.12, 0.98)) * (1 - down), dive = known ? seg(e, 2, 2.33) ** 2.2 : 0;
-    const P = v3.norm(along(v, g, run)), la = (Math.asin(clamp(P[2], -1, 1)) * 180) / Math.PI, lo = (Math.atan2(P[1], P[0]) * 180) / Math.PI;
-    const tall = clamp((H / W) * 0.9, 1, 1.35);
-    let C = v3.mul(onSphere(lerp(clamp(la - 14, -80, 80), la * 0.5, high), lo + lerp(-7, 9, high)), lerp(lerp(1.30, 1.42, seg(e, 0.9, 1.9)), 2.95 * tall, high));
-    const look = v3.mix(v3.mul(P, begun ? 1 : 0), [0, 0, 0], high);
-    C = v3.mix(C, v3.mul(g, 1.012), dive);
-    const FW = v3.norm(v3.add(look, v3.mul(C, -1)));
-    const RT = v3.norm(v3.cross(FW, v3.norm(v3.mix([0, 0, 1], v3.norm(C), 0.25 * (1 - high))))), UP = v3.cross(RT, FW);
+    if (!trip) plan();
+    const e = u - AT.globe, { known, begun, a, b, far, moved, mid, at } = trip, tall = clamp((H / W) * 0.9, 1, 1.35);
+    // the height from which the trip fills about half the width, or a third of the height, whichever is higher
+    const F = 1.55 * Math.min(1, (W / H) * 1.25), dx = trip.wide, dy = trip.tall;
+    const TOP = 1.95 * tall, low = far > 1 ? TOP : clamp(Math.max((dx * F) / (0.66 * (W / H)), (dy * F) / 0.46), moved ? 0.0016 : 0.005, TOP), end = AT.hall - AT.globe;
+    const down = known || begun ? smooth(seg(e, 0.50, 1.42)) : 0, run = moved && known ? inOut(seg(e, 1.40, LANDS)) : known ? 1 : 0, dive = known ? seg(e, end - 0.4, end) : 0;
+    const alt = Math.exp(lerp(Math.log(TOP * (1.14 - 0.14 * seg(e, 0, 0.8))), Math.log(low), down) + Math.log(0.0011 / low) * dive ** 1.8);
+    // what the camera is over: the start, then the middle of the trip, then the data center
+    const long = smooth(clamp((far - 1) / 1.2)), on = trip.sum * lerp(0.22, 0.78, run), spread = trip.sum * 0.12; // on a long trip it follows along, and keeps off the poles
+    const way = v3.norm(v3.mix(mid, long ? v3.norm(v3.add(v3.add(trip.spot(on - spread), trip.spot(on)), trip.spot(on + spread))) : mid, long));
+    const over = v3.norm(v3.mix(v3.mix(a, v3.norm([way[0], way[1], way[2] * (1 - 0.5 * long)]), smooth(seg(e, 0.85, 1.42))), b, known ? smooth(seg(e, LANDS + 0.12, end - 0.14)) : 0));
+    const e1 = v3.norm(v3.cross([0, 0, 1], over)), n1 = v3.cross(over, e1), high = smooth(clamp((Math.log(alt) - Math.log(0.12)) / (Math.log(1.6) - Math.log(0.12))));
+    // Close up it looks north from a little south, which keeps the city above the words. From far away it leans toward the
+    // equator instead, from either side, so there are cities in view rather than a pole.
+    const tilt = Math.tan(0.09 + 0.51 * Math.asin(clamp(over[2], -1, 1)));
+    const lean = lerp(0.5, tilt, high) * (1 - Math.exp(-1.9 * alt)) * (1 - 0.3 * down) * (1 - 0.85 * dive), side = 0.16 * alt * (1 - high) * Math.sin(e * 0.9 + 0.4) + 0.17 * high;
+    const C1 = v3.norm(v3.add(over, v3.add(v3.mul(n1, -lean), v3.mul(e1, side)))), C = v3.mul(C1, 1 + alt);
+    const aim = v3.add(over, v3.mul(n1, -0.15 * Math.min(alt, 1.2) * (1 - high * (1 - down)) * (1 - dive))), look = v3.mul(aim, 1 - smooth(clamp(Math.log(alt / 0.5) / Math.log(3.8))) ** 1.5 * (1 - down)); // from far enough up, it looks at the whole globe
+    const FW = v3.norm(v3.add(look, v3.mul(C, -1))), RT = v3.norm(v3.cross(FW, v3.norm(v3.mix(n1, v3.norm(C), 0.25 * high)))), UP = v3.cross(RT, FW);
     const S = v3.norm(v3.add(v3.add(v3.mul(RT, -0.74), v3.mul(UP, 0.42)), v3.mul(FW, 0.72)));
-    const far = Math.acos(clamp(v3.dot(v, g), -1, 1)), N = far > 0.002 && far < 3.13 ? v3.norm(v3.cross(v, g)) : [0, 0, 1];
-    return { C, FW, RT, UP, S, F: 1.55 * Math.min(1, (W / H) * 1.25), g, v, P, J: [...N, far > 0.002 ? far * run : 0], JT: [Math.max(far, 0.002), begun ? smooth(seg(e, 0.05, 0.3)) * (1 - 0.7 * dive) : 0] };
+    const s = trip.sum * run, P = trip.spot(s); // the head of the light
+    const close = 1 - smooth(clamp((Math.log(alt) - Math.log(0.05)) / (Math.log(0.30) - Math.log(0.05))));
+    return { C, FW, RT, UP, S, F, g: b, v: a, P, alt, close, dive, JT: [trip.near ? 0.5 * smooth(clamp(run * 10)) : 0, smooth(begun ? seg(e, 0, 0.2) : known ? seg(e, LANDS - 0.1, LANDS + 0.06) : 0) * (1 - 0.7 * dive)],
+      K: [alt, alt * (2 + alt), close, trip.turn], C0: v3.add(C, v3.mul(at.o, -1)), EE: at.E, NN: at.N, KA: at.flat(a), WR: [s, Math.max(trip.sum * 0.25, 0.5), 0] };
   }
   // where the data center is on screen, for the page's own label (0..1, from the top left)
   function goalOnScreen(u) {
     const c = earthCamera(u), d = v3.add(c.g, v3.mul(c.C, -1)), z = v3.dot(d, c.FW);
-    return { x: 0.5 + (v3.dot(d, c.RT) / z) * c.F * (H / W), y: 0.5 - (v3.dot(d, c.UP) / z) * c.F, front: v3.dot(v3.norm(v3.mul(d, -1)), c.g) > 0.02 && z > 0 };
+    const s = v3.add(c.v, v3.mul(c.C, -1)); // which side the request comes from, so the name can sit on the other
+    return { left: v3.dot(s, c.RT) / v3.dot(s, c.FW) > v3.dot(d, c.RT) / z + 1e-4, x: 0.5 + (v3.dot(d, c.RT) / z) * c.F * (H / W), y: 0.5 - (v3.dot(d, c.UP) / z) * c.F, front: v3.dot(v3.norm(v3.mul(d, -1)), c.g) > 0.02 && z > 0 };
   }
 
   /* ---------- one frame ---------- */
   function frame(u, t, o = {}) {
     if (!W || !ready("page") || !ready("final") || !ready("down") || !ready("up")) return false;
+    if ((coming !== undefined || laid !== undefined) && (u < AT.globe + 0.45 || u > AT.hall + 0.2)) arrive();
     const loupe = o.loupe || [0, 0, 1, 0], speed = clamp(Math.abs(o.speed || 0), 0, 3), R = [W, H];
     const list = [];
-    const scene = (name, a, vals, after) => { if (a > 0.001 && ready(name)) list.push([name, Object.assign({ R, T: t, A: a }, vals), after]); };
+    const scene = (name, a, vals, after, before) => { if (a > 0.001 && ready(name) && (name !== "glass" || ready("lens"))) list.push([name, Object.assign({ R, T: t, A: a }, vals), after, before]); };
 
     /* 1. into the page */
     if (u < 2.1) {
       const z = seg(u, 0.32, 1.98), e = z ** 1.25, k = Math.exp(Math.log(1 / 260) * e), w = 1 - k ** 0.75;
       const graze = 1.03 * smooth(seg(u, 0.7, 1.3)) * (1 - smooth(seg(u, 1.70, 1.90)));
       const pitch = 1.02 * Math.sin(Math.PI * smooth(seg(u, 0.38, 1.9))) ** 1.2, roll = 0.16 * Math.sin(Math.PI * smooth(z));
-      scene("page", 1 - seg(u, 1.86, 2.0), { tx: { tex: text.name, unit: 0 }, P: [PW, PH], K: [lerp(PW / 2, dot[0] + dot[2] * graze, w), lerp(PH / 2, dot[1] - dot[2] * 0.72 * graze, w), k, pitch], Y: roll, L: loupe, N: [1, 1, 1], X: lerp(0.62, 0.34, seg(u, 1, 1.8)) });
+      scene("page", 1 - seg(u, 1.86, 2.0), { tx: { tex: text.name, unit: 0 }, lx: { tex: screen, unit: 1 }, P: [PW, PH], K: [lerp(PW / 2, dot[0] + dot[2] * graze, w), lerp(PH / 2, dot[1] - dot[2] * 0.72 * graze, w), k, pitch], Y: roll, L: loupe, N: [1, 1, 1], X: lerp(0.62, 0.34, seg(u, 1, 1.8)) });
     }
     /* 2. over the chip */
     if (u > 1.8 && u < 3.62) {
@@ -711,19 +872,28 @@ export function createFilm(canvas) {
       const s = u - AT.street, k = seg(s, -0.02, 1.34), climb = Math.sin(Math.PI * Math.min(1, k * 1.04)) ** 1.3, z = lerp(-1.4, 30, 0.3 * k + 0.7 * k * k), land = smooth(seg(k, 0.38, 0.62));   // between the buildings before the tall ones start
       scene("street", smooth(seg(s, 0, 0.14)), { C: [lerp(-0.62, 0, smooth(seg(k, 0.1, 0.55))) + 0.5 * climb * (1 - land), lerp(0.42, 0.10, k) + 2.1 * climb, z], V: [-0.10 * climb * (1 - land), -0.03 - 0.30 * climb - 0.75 * seg(k, 0.88, 1) ** 2, 0.08 * Math.sin(k * 5) * (1 - land)], Q: [z + lerp(1.6, 4.2, climb) * (1 - 0.93 * smooth(seg(s, 1.0, 1.25))), 1], H: RED, E: 1 });
     }
-    /* 5. a strand of glass, and the beam in it */
-    if (u > AT.glass - 0.1 && u < AT.tunnel + 0.1) {
-      const q = u - AT.glass, k = seg(q, -0.1, 1), into = smooth(seg(q, 0.80, 1.06)), mid = lerp(0.8, 4.4, k) + 0.10 * Math.sin(t * 0.3), turn = lerp(-0.42, 0.30, smooth(k)) + 0.95 * into;
-      const near = 2.45 * Math.max(1, Math.min(1.7, (H / W) * 0.72)), d = lerp(lerp(near + 4.4, near, smooth(seg(q, 0.1, 0.62))), 0.75, into), x = mid - Math.tan(Math.min(turn, 0.9)) * d;
-      scene("glass", smooth(seg(q, -0.03, 0.04)), { C: [x, 0.17 * Math.sin(mid * 0.23) + 0.10, 0.26 * Math.sin(mid * 0.17 + 1) - d], V: [turn, -0.13 + 0.10 * into, 0.05 * Math.sin(k * 3 + 1)], H: RED, E: 1, Q: mid + lerp(-2.2, 1.6, smooth(seg(q, 0.05, 0.7))) + 5 * into });
-    }
-    /* 7. the Earth sits behind the end of the fiber */
-    if (u > AT.tunnel + 0.45 && u < AT.hall + 0.16) {
-      const c = earthCamera(u), e = u - AT.globe, cam = { C: c.C, FW: c.FW, RT: c.RT, UP: c.UP, F: c.F }, a = 1 - seg(e, 2.31, 2.41), known = goal.la != null;
-      scene("earth", a, { ...cam, tx: { tex: map, unit: 0 }, S: c.S, G: c.g, P0: c.v, HD: c.P, J: c.J, JT: c.JT, GA: known ? smooth(seg(e, 1.46, 1.74)) * (1 + 6 * seg(e, 2, 2.35)) : 0 }, () => {
+    /* 5 and 9. along the cable to the ends of its fibers, and the same way back */
+    const strand = (go, out, hue) => { // go: 0 with the whole cable in view, 1 right in front of the end of the lit fiber
+      const at = 12, i = out ? 0 : 1, run = smooth(seg(go, 0.10, 0.68)), tx = lerp(2.75, at, run), round = smooth(seg(go, 0.42, 0.92)), th = lerp(1.80, 0.16, round);
+      const wide = Math.max(1, Math.min(1.5, (H / W) * 0.7)), d = Math.exp(lerp(lerp(Math.log(12 * wide), Math.log(2.5 * wide), smooth(seg(go, 0.06, 0.58))), Math.log(0.105), seg(go, 0.56, 1) ** 1.35)), c = fiberAt(i, tx);
+      const off = [Math.cos(th), 0.24 - 0.17 * round, -Math.sin(th)], n = Math.hypot(...off), eye = [tx + (off[0] / n) * d, c[0] + (off[1] / n) * d, c[1] + (off[2] / n) * d], L = v3.norm(v3.mul(off, -1));
+      const low = lerp(0.075, 0, seg(go, 0.7, 0.95)); // it sits above the words
+      return { C: eye, V: [Math.atan2(L[0], L[2]), Math.asin(L[1]) - low, 0.05 * Math.sin(go * 4 + 0.6) * (1 - round)], H: hue, Q: [out ? lerp(5.2, at + 0.6, smooth(seg(go, 0, 0.62))) : lerp(at, 3.5, smooth(seg(1 - go, 0.1, 0.95))), out ? 1 : -1, at], B: [d - lerp(1.0, 0.04, smooth(seg(go, 0.05, 0.5))), lerp(1.3, 1.7, smooth(seg(go, 0.1, 0.6)))] };
+    };
+    if (u > AT.glass - 0.03 && u < AT.globe + 0.02) scene("glass", smooth(seg(u, AT.glass - 0.03, AT.glass + 0.04)), strand(seg(u, AT.glass - 0.03, AT.globe), true, RED));
+    if (u > AT.back - 0.02 && u < AT.streetBack + 0.1) scene("glass", smooth(seg(u, AT.back - 0.02, AT.back + 0.03)), strand(1 - 0.92 * seg(u, AT.back - 0.02, AT.streetBack + 0.1), false, BLUE_LIGHT));
+    /* 6. the Earth */
+    if (u > AT.globe - 0.06 && u < AT.hall + 0.16) {
+      const c = earthCamera(u), e = u - AT.globe, cam = { C: c.C, FW: c.FW, RT: c.RT, UP: c.UP, F: c.F }, a = smooth(seg(e, -0.06, 0.04)) * (1 - seg(u, AT.hall - 0.01, AT.hall + 0.09)), known = goal.la != null; if (!traced) traced = target(W, H);
+      scene("earth", a, { ...cam, tx: { tex: map, unit: 0 }, S: c.S, G: c.g, P0: c.v, HD: c.P, JT: c.JT, K: c.K, C0: c.C0, EE: c.EE, NN: c.NN, KA: c.KA, rx: { tex: traced.tex, unit: 1 }, gx: { tex: land, unit: 2 }, MP: city ? 1 : 0, GA: known ? smooth(seg(e, LANDS - 0.08, LANDS + 0.06)) * (1 + 6 * seg(u, AT.hall - 0.3, AT.hall)) : 0 }, () => {
         if (!cityCount || !ready("city")) return;
-        use("city", { R, T: t, A: a, ...cam, G: c.v, SPREAD: smooth(seg(e, 0.3, 1.15)) });
+        use("city", { R, T: t, A: a, ...cam, G: c.v, SPREAD: smooth(seg(e, 0.04, 0.56)), NEAR: smooth(clamp((c.close - 0.1) / 0.85)) });
         gl.blendFunc(gl.ONE, gl.ONE); gl.bindVertexArray(cityVAO); gl.drawArrays(gl.POINTS, 0, cityCount); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      }, () => {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, traced.fb); gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); if (!ready("line")) return;
+        gl.blendEquation(gl.MAX); use("line", { R, ...cam, G: c.g, C0: c.C0, EE: c.EE, NN: c.NN, WR: c.WR, PATH: 0 }); if (city && c.close > 0) roads.draw();
+        if (c.JT[1] > 0) { use("line", { PATH: Math.max(1.7, H / 520) * lerp(0.85, 1, c.close) }); path.draw(); }
+        gl.blendEquation(gl.FUNC_ADD);
       });
     }
     /* 8. the server hall */
@@ -747,19 +917,19 @@ export function createFilm(canvas) {
     if (u > AT.screen - 0.12) {
       const s = u - AT.screen, z = seg(s, 0, 1.17), e = z < 0.3 ? z * 0.35 : lerp(0.105, 1, 1 - (1 - (z - 0.3) / 0.7) ** 1.7), k = Math.exp(Math.log(1 / 200) * (1 - e)), w = 1 - k ** 0.8;
       const c = o.land || [PW / 2, PH / 2], on = (a) => seg(s, a, a + 0.85);
-      scene("page", smooth(seg(s, -0.12, 0)), { tx: { tex: text.time, unit: 0 }, P: [PW, PH], K: [lerp(PW / 2, c[0], w), lerp(PH / 2, c[1], w), k, 0.95 * Math.sin(Math.PI * smooth(seg(s, 0.05, 1.11))) ** 1.2], Y: -0.2 * Math.sin(Math.PI * smooth(z)), L: [0, 0, 1, 0], N: [on(0.17), on(0.05), on(-0.09)], X: lerp(0.34, 0.62, z) });
+      scene("page", smooth(seg(s, -0.12, 0)), { tx: { tex: text.time, unit: 0 }, lx: { tex: screen, unit: 1 }, P: [PW, PH], K: [lerp(PW / 2, c[0], w), lerp(PH / 2, c[1], w), k, 0.95 * Math.sin(Math.PI * smooth(seg(s, 0.05, 1.11))) ** 1.2], Y: -0.2 * Math.sin(Math.PI * smooth(z)), L: s > 1.17 ? loupe : [0, 0, 1, 0], N: [on(0.17), on(0.05), on(-0.09)], X: lerp(0.34, 0.62, z) });
     }
-    /* 6 and 9. inside the glass, there and back */
-    const fiber = (a, end, len, hue, edge, flow) => {
-      const k = seg(u, a, end), z = len * (0.35 * k + 0.65 * k * k);
-      scene("fiber", smooth(seg(u, a - 0.08, a + 0.06)), { Z: [z, len + 0.35, flow, 1], H1: hue, H2: edge, Q: z + lerp(3.4, 7.5, smooth(seg(k, 0, 0.35))) });
-    };
-    if (u > AT.tunnel - 0.08 && u < AT.globe + 0.2) fiber(AT.tunnel, AT.globe + 0.18, 76, RED, [0.32, 0.03, 0.05], t * 9);
-    if (u > AT.back - 0.08 && u < AT.streetBack + 0.1) fiber(AT.back, AT.streetBack + 0.08, 62, BLUE, [0.03, 0.05, 0.36], t * 9);
-
     gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.bindFramebuffer(gl.FRAMEBUFFER, chain[0].fb); gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
-    for (const [name, vals, after] of list) { use(name, vals); tri(); after && after(); }
+    for (const [name, vals, after, before] of list) {
+      if (before) { before(); gl.bindFramebuffer(gl.FRAMEBUFFER, chain[0].fb); }
+      if (name === "glass") { // through a lens: drawn on its own first, then blurred by how far each point is out of focus
+        gl.disable(gl.BLEND); gl.bindFramebuffer(gl.FRAMEBUFFER, macro0.fb); gl.viewport(0, 0, macro0.w, macro0.h); use(name, { ...vals, R: [macro0.w, macro0.h] }); tri();
+        gl.bindTexture(gl.TEXTURE_2D, macro0.tex); gl.generateMipmap(gl.TEXTURE_2D);
+        gl.enable(gl.BLEND); gl.bindFramebuffer(gl.FRAMEBUFFER, chain[0].fb); gl.viewport(0, 0, W, H); use("lens", { R, T: t, A: vals.A, tx: { tex: macro0.tex, unit: 0 }, M: 0.030 * Math.min(H, W * 1.3) }); tri(); continue;
+      }
+      use(name, vals); tri(); after && after();
+    }
 
     /* light spreads: down through smaller pictures, then back up */
     const s = u - AT.screen, plain = u < 0.45 || s > 1.17;
@@ -773,18 +943,18 @@ export function createFilm(canvas) {
     const film = smooth(seg(u, 0.55, 1.15)) * (1 - smooth(seg(s, 0.5, 1.1)));
     const dim = o.scrim ?? smooth(seg(u, 1.06, 1.18)) * (1 - smooth(seg(s, 0.63, 0.75)));   // darkens the picture behind the words
     const bright = Math.max(1 - seg(u, 1.8, 2), seg(s, -0.15, 0.25));                        // more so over lit pixels
-    const strand = bump(u, AT.glass, AT.glass + 0.2, AT.glass + 0.8, AT.tunnel), macro = Math.max(bump(u, 0.8, 1.2, 1.6, 1.95), 0.9 * bump(u, 2.05, 2.5, 3.3, 3.5), 0.75 * strand, bump(s, 0.2, 0.45, 0.65, 0.95));
+    const macro = Math.max(bump(u, 0.8, 1.2, 1.6, 1.95), 0.9 * bump(u, 2.05, 2.5, 3.3, 3.5), bump(s, 0.2, 0.45, 0.65, 0.95));
     const flash = (a, b, c, hue, k) => v3.mul(hue, bump(u, a, b, b, c) ** 2 * k);
     let FC = [0, 0, 0];
-    for (const f of [[AT.room, 0.16, 0.22, [1, 0.22, 0.10], 2.4], [AT.glass, 0.16, 0.20, [1, 0.22, 0.10], 3.2], [AT.tunnel, 0.12, 0.16, [1, 0.22, 0.10], 2.2], [AT.hall + 0.06, 0.18, 0.22, [0.35, 1, 0.62], 3], [AT.back, 0.14, 0.20, [0.16, 0.36, 1], 3.2]]) FC = v3.add(FC, flash(f[0] - f[1], f[0], f[0] + f[2], f[3], f[4]));
+    for (const f of [[AT.room, 0.16, 0.22, [1, 0.22, 0.10], 2.4], [AT.glass, 0.16, 0.20, [1, 0.22, 0.10], 3.2], [AT.globe, 0.10, 0.20, [1, 0.22, 0.10], 3.4], [AT.hall + 0.06, 0.18, 0.22, [0.35, 1, 0.62], 3], [AT.back, 0.14, 0.20, [0.16, 0.36, 1], 3.2]]) FC = v3.add(FC, flash(f[0] - f[1], f[0], f[0] + f[2], f[3], f[4]));
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H);
     use("final", {
       tx: { tex: chain[0].tex, unit: 0 }, b0: { tex: chain[plain ? 0 : 2].tex, unit: 1 }, b1: { tex: chain[plain ? 0 : 1].tex, unit: 2 },
-      R, T: t % 61, BL: plain ? 0 : 0.24 * film, TN: film, CA: film * (0.012 + 0.02 * speed), GR: 0.055 * film, VG: 0.62 * film, DF: [macro, strand > 0 ? 0.62 : u < 2 || s > -0.2 ? 0.46 : 0.42, strand > 0 ? 0.42 : u < 2 || s > -0.2 ? 0.34 : 0.30], FC, SC: [lerp(H > W ? 0.67 : 0.84, 1.05, bright) * dim, lerp(0.7, 1, 1 - seg(u, 1.8, 2)) * dim],
+      R, T: t % 61, BL: plain ? 0 : 0.24 * film, TN: film, CA: film * (0.012 + 0.02 * speed), GR: 0.055 * film, VG: 0.62 * film, DF: [macro, u < 2 || s > -0.2 ? 0.46 : 0.42, u < 2 || s > -0.2 ? 0.34 : 0.30], FC, SC: [lerp(H > W ? 0.67 : 0.84, 1.05, bright) * dim, lerp(0.7, 1, 1 - seg(u, 1.8, 2)) * dim],
     });
     tri();
     return true;
   }
 
-  return { gl, soft, canvas, frame, resize, setText, setMap, setCities, setGoal, setDot, goalOnScreen, warm, reach, broken, ready: () => Object.keys(sources).every(settled), pageReady: () => ["page", "down", "up", "final"].every(ready), get size() { return [W, H]; } };
+  return { gl, soft, canvas, frame, resize, setText, setScreen, setMap, setCities, setGoal, setCity, setWay, isFar, setDot, goalOnScreen, warm, reach, broken, ready: () => Object.keys(sources).every(settled), pageReady: () => ["page", "down", "up", "final"].every(ready), get size() { return [W, H]; } };
 }

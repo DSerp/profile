@@ -1,15 +1,16 @@
 // Ties the page together: scroll position is time, and time drives the film, the clock and the captions.
 
 import { createFilm, AT, LENGTH, clamp, seg, smooth } from "./film.js";
-import { cities, byCode, nation, drawMap } from "./places.js";
+import { cities, byCode, nationOf, drawMap } from "./places.js";
+import { loadCity, segments, ground, route } from "./city.js";
+import { loadCables, wayBetween } from "./cables.js";
 import { trip, measure, readTimings, goTo, cacheFrom, clockAt, ms, ago, speed, placeName, country, postQuantum, askedOrigin, startingPoint, SITE } from "./trip.js";
-import { createSound } from "./sound.js";
 import { chase, wait, edges } from "./demos.js";
 
 const $ = (id) => document.getElementById(id);
 const root = document.documentElement, stage = $("stage"), film = $("film"), canvas = $("cv");
 let calm = matchMedia("(prefers-reduced-motion: reduce)").matches; // stills in place of the film
-const PLAY_SECONDS = 64;
+const PLAY_SECONDS = 65;
 const device = /Mobi/i.test(navigator.userAgent) ? "phone" : "computer";
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 
@@ -38,6 +39,7 @@ function leaving() { // how it left the device. Only some phones say which; ever
 
 // When each caption shows (from, to), what it says at that point in the film, and the moment to show as a still.
 const g = AT.globe, h = AT.hall;
+let line = null; // what the line on the globe follows: "sea" cables, "land", the city's own "streets", or null when it's only an arc
 const CAPTIONS = [
   [1.14, 1.8, () => ["You asked for this page.", "Up close, the white on your screen is made of tiny red, green and blue lights."], 1.52],
   [2.02, 3.34, (u) => [`Your ${device} got to work.`, u < 2.7
@@ -45,19 +47,21 @@ const CAPTIONS = [
     : (trip.connect + trip.tls >= 1 ? `Then it opened an encrypted connection, which took ${ms(trip.connect + trip.tls)}.` : "It already had an encrypted connection open, so it used that.") + (postQuantum() ? " The encryption keys are designed to resist quantum computers." : "")], 2.62],
   [AT.room + 0.2, AT.street - 0.12, leaving, AT.room + 0.55],
   [AT.street + 0.2, AT.glass - 0.16, () => ["Then it went down the street.", network() ? `A cable carried it out to your provider's network, ${network()}.` : "A cable carried it out to your internet provider."], AT.street + 0.62],
-  [AT.glass + 0.12, AT.globe - 0.1, (u) => ["There it became light.", u < AT.tunnel + 0.05
-    ? "A laser flashed your request into a strand of glass. The real light is infrared, which your eyes can't see."
-    : "The light runs down a glass core thinner than a hair and covers about 200 km every millisecond."], AT.glass + 0.6],
-  [g + 0.22, g + 0.76, () => [home() ? "It set off from near you." : "It set off across the map.", "Most of the way is glass fiber, under the ground or on the sea floor."], g + 0.4],
-  [g + 0.86, g + 1.3, () => [`${cities.length} cities could answer.`, "Each light is a city where Cloudflare has a data center."], g + 1.12],
-  [g + 1.4, g + 2.02, () => trip.sample ? [`${up(placeName())} stands in.`, "This copy of the page isn't running on Cloudflare, so no data center answered. On the real site, the one that did lights up here."] : [`${up(placeName())} did.`, (trip.place ? `Your request went to Cloudflare's data center there${country() ? `, in ${country()}` : ""}.` : "This data center isn't on Cloudflare's public list yet, so it has no place on the map.") + (trip.rtt != null ? ` A round trip takes ${ms(trip.rtt)}.` : "")], g + 1.9],
+  [AT.glass + 0.12, AT.globe - 0.1, (u) => ["There it became light.", u < AT.glass + 0.86
+    ? "A laser flashed your request into a glass fiber. Undersea cables wrap theirs in steel for strength and copper for power."
+    : "The light covers about 200 km every millisecond. It's really infrared, which your eyes can't see."], AT.glass + 0.3],
+  [g + 0.12, g + 0.74, () => [`${cities.length} cities could answer.`, "Each light is a city where Cloudflare has a data center."], g + 0.56],
+  [g + 0.84, g + 1.72, () => [home() ? "It set off from near you." : "It set off across the map.", line === "sea" ? "The line follows real undersea cables. Your request may have taken others."
+    : line === "land" ? "Over land, much of the glass runs beside roads and railways."
+    : line === "streets" ? "These are the city's real streets. The route through them is a guess." : "The glass runs under streets and along the sea floor."], g + 1.38],
+  [g + 1.82, g + 2.54, () => trip.sample ? [`${up(placeName())} stands in.`, "This copy of the page isn't running on Cloudflare, so no data center answered. On the real site, the one that did lights up here."] : [`${up(placeName())} answered.`, (trip.place ? `Your request went to Cloudflare's data center there${country() ? `, in ${/^(United|Netherlands|Philippines|Dominican|Maldives|Bahamas|Palestinian)/.test(country()) ? "the " : ""}${country()}` : ""}.` : "This page doesn't have that data center in its list yet, so it has no place on the map.") + (trip.rtt != null ? ` A round trip takes ${ms(trip.rtt)}.` : "")], g + 2.08],
   [h + 0.18, h + 1.26, (u) => { const [a, b] = cacheStory(); return [a, b && u < h + (askedOrigin() ? 0.96 : 0.88) ? b : `Your browser had the start of the page ${ms(trip.wait)} after asking for it.`]; }, h + 0.5],
-  [AT.back + 0.14, AT.screen - 0.16, (u) => ["The page came back.", u < AT.streetBack + 0.04 ? "This time the light was carrying this page's text and layout." : `It took the same way home: glass, street, router, ${device}.`], AT.back + 0.45],
+  [AT.back + 0.14, AT.screen - 0.16, (u) => ["The page came back.", u < AT.streetBack + 0.04 ? "It came down a second fiber. Most long cables use them in pairs, one for each direction." : `It took the same way home: glass, street, router, ${device}.`], AT.back + 0.45],
   [AT.screen + 0.21, AT.screen + 0.67, () => ["And your screen lit up.", "First blue, then green, then red. Together they make white."], AT.screen + 0.45],
 ];
 const CHAPTERS = [
   ["Your screen", 0.5, AT.chip, "currentColor", 1.35], ["Your " + device, AT.chip, AT.room, "var(--red)", 2.5], ["Across the room", AT.room, AT.street, "var(--red)", AT.room + 0.55], ["Down the street", AT.street, AT.glass, "var(--red)", AT.street + 0.6],
-  ["Through the glass", AT.glass, g, "var(--red)", AT.glass + 0.4], ["Across the map", g, h, "var(--red)", g + 0.95], ["The server", h, AT.back, "var(--green)", h + 0.32], ["The way back", AT.back, AT.screen, "var(--sky)", AT.back + 0.36], ["Your screen again", AT.screen, AT.screen + 1.15, "currentColor", AT.screen + 0.37],
+  ["Through the glass", AT.glass, g, "var(--red)", AT.glass + 0.4], ["Across the map", g, h, "var(--red)", g + 0.5], ["The server", h, AT.back, "var(--green)", h + 0.32], ["The way back", AT.back, AT.screen, "var(--sky)", AT.back + 0.36], ["Your screen again", AT.screen, AT.screen + 1.15, "currentColor", AT.screen + 0.37],
 ];
 
 /* ---------- the parts of the page that show this visit's numbers ---------- */
@@ -66,7 +70,7 @@ function fill() {
   $("trip-h").textContent = `Where your ${ms(trip.light)} went`;
   $("total").firstElementChild.textContent = ms(trip.light);
   $("where").textContent = trip.sample ? `This copy of the page isn't running on Cloudflare, so ${placeName()} stands in for a real data center. The timings are real.` : `${trip.place ? `Cloudflare's data center in ${placeName()}` : up(placeName())} answered, and this page appeared ${ms(trip.light)} after you asked for it.`;
-  $("guess").hidden = !home();
+  $("guess").hidden = !home(); $("real").hidden = !movie || !trip.place;
   const color = { out: "var(--red)", wait: "var(--green)", back: "var(--blue)", light: "var(--ink)" }, T = Math.max(1, trip.light);
   $("wf").replaceChildren(...(trip.steps || []).map(([name, a, b, kind], n) => {
     const bar = el("b"); bar.style.cssText = `--c:${color[kind]};--n:${n};left:${(100 * clamp(a / T)).toFixed(2)}%;width:${(100 * clamp((b - a) / T)).toFixed(2)}%`;
@@ -74,7 +78,7 @@ function fill() {
     return el("li", {}, el("span", { textContent: name }), track, el("em", { textContent: b - a < 1 ? "<1 ms" : ms(b - a) }));
   }));
   const cached = { hit: "Had a saved copy", origin: SITE.server ? "Fetched from my server" : "Fetched from storage", filled: "Fetched, then saved", expired: "Old copy replaced", reval: "Saved copy checked", pass: "No saved copy" };
-  const rows = [["Data center" + (trip.sample ? " (stand-in)" : ""), trip.place ? `${trip.place.city}, ${nation(trip.place.cc)}` : trip.code], ["Round trip" + (trip.sample ? " (stand-in)" : ""), ms(trip.rtt)]];
+  const rows = [["Data center" + (trip.sample ? " (stand-in)" : ""), trip.place ? [trip.place.city, country()].filter(Boolean).join(", ") : trip.code], ["Round trip" + (trip.sample ? " (stand-in)" : ""), ms(trip.rtt)]];
   if (trip.network) rows.push(["Your network", trip.network]);
   if (trip.proto) rows.push(["Protocol", trip.proto]);
   if (postQuantum()) rows.push(["Encryption", "Post-quantum keys"]);
@@ -87,6 +91,9 @@ function fill() {
   $("pick").hidden = !trip.sample;
   $("late").textContent = lateBy() === Math.round(trip.light) ? `${ms(trip.light)} behind, the time this page took` : `${lateBy()} ms behind`;
   $("pin").textContent = trip.place ? trip.place.city : "";
+  retell();
+}
+function retell() { // the captions as a list, for screen readers
   const said = CAPTIONS.map(([a, b, f]) => [...new Set([...f(a), ...f(b)])].filter(Boolean).join(" "));
   $("steps").replaceChildren(...said.map((s) => el("li", { textContent: s })));
 }
@@ -134,6 +141,48 @@ function findEdge(g, cv, b, box, d) {
   }
   return best;
 }
+/* ---------- the whole screen, for the loupe ---------- */
+// The browser draws the menu, the sentences and the button, so the loupe can't see them. This paints a copy of them, each letter
+// where the browser put it. Under the glass the real ones are cut away (see hole), so only the magnified copy shows.
+let screenKey = "";
+const button = () => $("skip"), lit = () => button().matches(":hover");
+function paintInto(g, node, box, d, ox = 0, oy = 0) {
+  const r = document.createRange(), walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+  for (let t; (t = walk.nextNode());) {
+    const p = t.parentElement; if (!t.data.trim() || !p.getClientRects().length) continue;
+    const cs = getComputedStyle(p), btn = p.closest(".btn"), px = parseFloat(cs.fontSize) * d;
+    if (btn && btn === p) { const b = btn.getBoundingClientRect(); g.fillStyle = lit() ? "#1733f0" : "#0b0b0d"; g.fillRect((b.left - box.left) * d - ox, (b.top - box.top) * d - oy, b.width * d, b.height * d); }
+    g.fillStyle = btn ? "#fff" : p.closest(".top") ? "#000" : "#0b0b0d"; g.font = `${cs.fontWeight} ${px}px ${cs.fontFamily}`;
+    const m = g.measureText("H"), rise = m.fontBoundingBoxAscent, drop = m.fontBoundingBoxDescent;
+    for (let i = 0; i < t.length; i++) {
+      if (/\s/.test(t.data[i])) continue;
+      r.setStart(t, i); r.setEnd(t, i + 1); const b = r.getBoundingClientRect(); if (!b.width) continue;
+      g.fillText(t.data[i], (b.left - box.left) * d - ox, (b.top - box.top) * d + (b.height * d - (rise + drop)) / 2 + rise - oy);
+    }
+  }
+}
+function paintScreen() {
+  const atEnd = u > AT.screen + 1, key = [atEnd, page.w, page.h, $("took").textContent, $("total").textContent, $("play").textContent, document.fonts ? document.fonts.status : ""].join("|"), over = lit();
+  if (key === screenKey && over === paintScreen.over) return;
+  const box = stage.getBoundingClientRect(), d = page.d, cv = document.createElement("canvas");
+  if (key === screenKey) { // only the button changed
+    const b = button().getBoundingClientRect(), x = Math.max(0, Math.floor((b.left - box.left) * d)), y = Math.max(0, Math.floor((b.top - box.top) * d));
+    cv.width = Math.min(page.w - x, Math.ceil(b.width * d) + 1); cv.height = Math.min(page.h - y, Math.ceil(b.height * d) + 1); if (cv.width < 1 || cv.height < 1) return;
+    const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height); paintInto(g, button().parentElement, box, d, x, y); movie.setScreen(cv, x, y);
+  } else {
+    cv.width = page.w; cv.height = page.h; const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height);
+    for (const n of atEnd ? [$("top"), $("end")] : [$("top"), $("name"), $("foot")]) paintInto(g, n, box, d);
+    movie.setScreen(cv);
+  }
+  screenKey = key; paintScreen.over = over;
+}
+// Cuts the browser's own words away under the glass.
+function hole(x, y, r) {
+  for (const n of [$("top"), $("foot"), $("end")]) {
+    const b = n.getBoundingClientRect(), s = stage.getBoundingClientRect(), hx = x + s.left - b.left, hy = y + s.top - b.top, on = r > 1 && hx > -r && hy > -r && hx < b.width + r && hy < b.height + r;
+    n.classList.toggle("cut", on); if (on) { n.style.setProperty("--hx", hx.toFixed(1) + "px"); n.style.setProperty("--hy", hy.toFixed(1) + "px"); n.style.setProperty("--hr", r.toFixed(1) + "px"); }
+  }
+}
 function fitTotal() {
   const n = $("total"), s = n.firstElementChild, TIGHT = 0.045, room = stage.clientWidth - 2 * parseFloat(getComputedStyle(n).paddingLeft);
   n.style.fontSize = "100px"; const w = s.getBoundingClientRect().width + 100 * TIGHT; // the last letter's tightening is not ink
@@ -141,7 +190,7 @@ function fitTotal() {
 }
 
 /* ---------- the film ---------- */
-let movie = null, sound = null;
+let movie = null;
 let u = 0, target = 0, last = 0, rate = 0, playing = false, scale = 1, slow = 0, crawl = 0, awake = false, inView = true, lettersReady = false;
 const loupe = { x: 0, y: 0, r: 0, on: 0, tx: 0, ty: 0, until: 0 };
 
@@ -157,7 +206,7 @@ function size(sharp) {
 }
 function relay() { // sizes or fonts changed
   if (!movie || calm) return;
-  size(isSharp()); fitTotal(); letters($("name"), "name"); letters($("total"), "time"); lettersReady = true;
+  size(isSharp()); fitTotal(); letters($("name"), "name"); letters($("total"), "time"); lettersReady = true; screenKey = "";
 }
 const isSharp = () => u < 0.36 || u > AT.screen + 1.17;
 
@@ -181,9 +230,9 @@ function overlays(now) {
   // timeline
   $("line").classList.toggle("on", u > 0.5 && u < AT.screen + 0.95);
   CHAPTERS.forEach(([, a, b], i) => { const n = $("line").children[i]; n.style.setProperty("--p", seg(u, a, b).toFixed(3)); if (u >= a && u < b) n.setAttribute("aria-current", "step"); else n.removeAttribute("aria-current"); });
-  // the city's name beside its light
-  const pin = $("pin"), show = trip.place && u > g + 1.44 && u < g + 2.08; pin.classList.toggle("on", !!show);
-  if (show) { const p = movie.goalOnScreen(u), w = stage.clientWidth, h = stage.clientHeight; pin.style.transform = `translate(${Math.min(w - pin.offsetWidth - 16, p.x * w + 26).toFixed(1)}px,${(p.y * h - 16).toFixed(1)}px)`; }
+  // the city's name beside its light, on the side the request isn't coming from, or above it when there's no room
+  const pin = $("pin"), show = trip.place && u > g + 1.4 && u < g + 2.54; const p = show && movie.goalOnScreen(u); pin.classList.toggle("on", !!(p && p.front));
+  if (p) { const w = stage.clientWidth, h = stage.clientHeight, x = p.left ? p.x * w - pin.offsetWidth - 26 : p.x * w + 26, fits = clamp(x, 16, w - pin.offsetWidth - 16); pin.style.transform = `translate(${fits.toFixed(1)}px,${(p.y * h - (fits === x ? 16 : 58)).toFixed(1)}px)`; }
 }
 
 function glass(now, dt) {
@@ -199,6 +248,8 @@ function glass(now, dt) {
   const k = waiting ? 0 : 1 - Math.exp(-dt * (now > loupe.until ? 2.2 : 16)); loupe.x += (loupe.tx - loupe.x) * k; loupe.y += (loupe.ty - loupe.y) * k;
   const on = Math.max(1 - seg(u, 0.05, 0.3), seg(u, AT.screen + 1.27, AT.screen + 1.4)); loupe.on += (on - loupe.on) * (1 - Math.exp(-dt * 9));
   const grow = smooth(clamp(loupe.on));
+  if (grow > 0.01) paintScreen();
+  hole(loupe.x, loupe.y, grow > 0.01 ? loupe.r * grow : 0);
   return grow > 0.01 ? [loupe.x * d, loupe.y * d, loupe.r * d * grow, grow] : [0, 0, 1, 0];
 }
 
@@ -227,16 +278,15 @@ function loop(now) {
   const drawn = lettersReady && movie.frame(u, now / 1000, { loupe: glass(now, dt), speed: rate, land: landing() });
   if (drawn && !root.classList.contains("drawn")) root.classList.add("drawn");
   overlays(now);
-  if (sound) sound.update(u, rate, inView && u < LENGTH - 0.01);
   requestAnimationFrame(loop);
 }
 function landing() { if (edge) return edge; const b = $("total").getBoundingClientRect(), s = stage.getBoundingClientRect(); return [Math.round((b.left - s.left + b.width * 0.5) * page.d), Math.round((b.top - s.top + b.height * 0.42) * page.d)]; }
 
-function wake() { const on = inView && !document.hidden && !calm && movie; if (on && !awake) { awake = true; last = 0; requestAnimationFrame(loop); } else if (!on) { awake = false; if (sound) sound.update(u, 0, false); } }
+function wake() { const on = inView && !document.hidden && !calm && movie; if (on && !awake) { awake = true; last = 0; requestAnimationFrame(loop); } else if (!on) awake = false; }
 
 /* play: the page scrolls itself, at a pace that lingers where there is most to see */
 let playY = 0;
-const playPace = (v) => (v < 1.1 ? 1.5 : v < 1.8 ? 0.72 : v > AT.glass + 0.1 && v < AT.tunnel - 0.2 ? 0.75 : v > AT.screen + 0.75 ? 1.1 : 1);
+const playPace = (v) => (v < 1.1 ? 1.5 : v < 1.8 ? 0.72 : v > AT.glass + 0.1 && v < AT.tip - 0.2 ? 0.75 : v > AT.screen + 0.75 ? 1.1 : 1);
 function play(on) {
   if (on && target >= LENGTH - 0.05) { scrollTo({ top: scrollFor(0), behavior: "instant" }); u = target = 0; }
   playing = on; playY = scrollY; $("play").textContent = on ? "Pause" : "Play the trip";
@@ -259,7 +309,7 @@ function dropFilm() { // the graphics driver lost the film, or refused one of it
   awake = false; play(false); movie = null; keepPlace(() => { unfilm(); settle("plain"); fill(); });
 }
 async function giveUp() {
-  awake = false; calm = true; play(false); if (sound) sound.update(u, 0, false);
+  awake = false; calm = true; play(false);
   await keepPlace(async () => { unfilm(); await storyboard(); });
 }
 // The film takes many screens; without it the page is shorter. Whoever was reading further down stays there.
@@ -270,6 +320,7 @@ async function keepPlace(change) {
 }
 function unfilm() {
   root.classList.remove("live", "drawn"); stage.classList.remove("light");
+  hole(0, 0, 0);
   for (const n of [$("foot"), $("name"), $("end")]) { n.classList.remove("away"); n.style.opacity = ""; n.style.transform = ""; }
 }
 
@@ -309,7 +360,17 @@ const painted = () => new Promise((done) => {
   if (performance.getEntriesByName("first-contentful-paint").length) return done();
   try { new PerformanceObserver((l) => l.getEntriesByName("first-contentful-paint").length && done()).observe({ type: "paint", buffered: true }); } catch (e) { requestAnimationFrame(() => setTimeout(done, 0)); }
 });
-function setGoal() { if (movie) movie.setGoal(trip.place ? trip.place.la : null, trip.place ? trip.place.lo : null, home()); }
+// Tells the film where the request went, then fetches that city's map.
+async function setGoal() {
+  if (!movie) return;
+  const place = trip.place, code = place && trip.code, from = home(), mine = () => movie && trip.code === code, says = (what) => { line = what; retell(); };
+  says(null); movie.setGoal(place ? place.la : null, place ? place.lo : null, from); if (!code) return;
+  const far = from && movie.isFar(from, place);
+  const wires = far ? loadCables().then((net) => { const r = net && mine() && wayBetween(net, [from.la, from.lo], [place.la, place.lo]); if (r) { movie.setWay(r.way); says(r.sea ? "sea" : "land"); } }) : null;
+  const map = await loadCity(code); await wires; if (!map || !mine()) return;
+  map.film ||= { segments: segments(map), ground: ground(map, innerWidth < 860 ? 1024 : 2048), route: (from) => route(map, from) };
+  movie.setCity(map.film); if (from && !far) says("streets");
+}
 
 async function start() {
   const COLORS = ["var(--red)", "var(--green)", "var(--blue)"];
@@ -341,7 +402,6 @@ async function start() {
     for (const t of ["wheel", "touchstart"]) addEventListener(t, () => playing && play(false), { passive: true });
     addEventListener("keydown", (e) => { if (playing && ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " ", "Escape"].includes(e.key) && e.target !== $("play")) { if (e.key === " ") e.preventDefault(); play(false); } });
     $("play").onclick = () => play(!playing); $("rewatch").onclick = () => { scrollTo({ top: scrollFor(0), behavior: "instant" }); u = target = 0; play(true); };
-    $("sound").onclick = async () => { try { if (!sound) sound = createSound(); const on = await sound.toggle(); $("sound").textContent = on ? "Sound: on" : "Sound: off"; $("sound").setAttribute("aria-pressed", String(on)); } catch (e) { $("sound").hidden = true; } };
     canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); dropFilm(); });
     wake();
     if (document.fonts) { document.fonts.ready.then(relay); document.fonts.addEventListener("loadingdone", relay); }
@@ -352,10 +412,10 @@ async function start() {
   const wanted = movie ? fetch("world.json").then((r) => r.json()).then((j) => drawMap(j, calm || innerWidth < 860 ? 2048 : 4096)).then((m) => movie && movie.setMap(m)).catch(() => {}) : null;
   await measure();
   if (document.readyState !== "complete") await new Promise((r) => addEventListener("load", () => setTimeout(r, 0), { once: true }));
-  readTimings(); fill(); setGoal(); relay_(); if (!movie) fitTotal();
-  $("sel").replaceChildren(...[...cities].sort((a, b) => a.city.localeCompare(b.city)).map((c) => el("option", { value: c.code, textContent: `${c.city}, ${nation(c.cc)}`, selected: c.code === trip.code })));
-  $("sel").onchange = (e) => { goTo(e.target.value); fill(); setGoal(); if (root.classList.contains("live")) go(g + 0.3); else if (calm && movie) storyboard(); };
-  if (movie && calm) { movie.setCities(cities); setGoal(); movie.warm(); await wanted; await storyboard(); }
+  readTimings(); fill(); const mapped = setGoal(); relay_(); if (!movie) fitTotal();
+  $("sel").replaceChildren(...[...cities].sort((a, b) => a.city.localeCompare(b.city)).map((c) => el("option", { value: c.code, textContent: [c.city, nationOf(c)].filter(Boolean).join(", "), selected: c.code === trip.code })));
+  $("sel").onchange = async (e) => { goTo(e.target.value); fill(); const map = setGoal(); if (root.classList.contains("live")) go(g + 0.5); else if (calm && movie) { await map; storyboard(); } };
+  if (movie && calm) { movie.setCities(cities); movie.warm(); await Promise.all([wanted, mapped]); await storyboard(); }
 }
 function relay_() { if (root.classList.contains("live")) relay(); }
 
