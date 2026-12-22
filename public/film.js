@@ -7,7 +7,7 @@
 // geometry (planes, boxes, cylinders, a sphere), so there are no textures to download
 // apart from the map outlines. `u` is the position in the film.
 
-import { ROOM, STREET, GLASS, flashes } from "./scenes.js";
+import { ROOM, STREET, GLASS } from "./scenes.js";
 
 // When each scene begins. The captions, clock and sound are timed from these too.
 export const AT = { chip: 1.8, room: 3.5, street: 4.75, glass: 6, tunnel: 7, globe: 7.95, hall: 10.2, back: 11.6, streetBack: 12.36, roomBack: 12.92, screen: 13.5 };
@@ -234,22 +234,13 @@ void main(){
   O=vec4(col,1.)*A;
 }`;
 
-/* Inside the glass, with the message running along the floor in flashes. */
+/* Inside the glass, following the light. */
 const FIBER = HEAD + `
 uniform vec4 Z;     // where we are, where the fiber ends, flow, brightness
 uniform vec3 H1,H2; // the light, and its darker edge
-uniform sampler2D tx;uniform vec2 M; // the message: how many flashes wide, how many times it goes round the wall
+uniform float Q;    // where the request is, some way ahead
 vec2 bend(float z){float k=smoothstep(0.,16.,Z.y-z);return k*vec2(sin(z*.115)*.95+.20*sin(z*.27+1.),cos(z*.095)*.75+.18*sin(z*.23));}
 float data(float z){float x=z*.55-Z.z*.55,i=floor(x),f=x-i;float a=step(.45,hash(vec2(i,3.))),b=step(.45,hash(vec2(i+1.,3.)));return mix(a,b,smoothstep(.72,1.,f));}
-// the message in flashes, lying along the floor of the tunnel like writing on a road
-vec2 words(vec3 p,float t){
-  vec2 q=p.xy-bend(p.z);float cols=M.x*M.y,hz=.46,x=(atan(q.y,q.x)/TAU+.25)*cols+(M.x-1.)*.5,zz=mod(p.z-Z.z*.22,11.)/hz,row=7.-floor(zz);
-  float band=smoothstep(-1.5,0.,zz)*smoothstep(10.,8.5,zz);if(row<0.)return vec2(0.,band);
-  float on=texelFetch(tx,ivec2(int(mod(floor(x),M.x)),int(row)),0).r;
-  float fp=t*1.1/min(R.x,R.y),fa=fp*cols/TAU,fz=fp*(1.+t)/hz;vec2 f=abs(vec2(fract(x),fract(zz))-.5);
-  float d=smoothstep(.44+fa,.40-fa*.5,f.x)*smoothstep(.44+fz,.38-fz*.5,f.y);
-  return vec2(on*mix(.62,d,sat(1.6-max(fa,fz)*1.4))*smoothstep(34.,12.,t),band);
-}
 vec3 wall(vec3 p,float t){
   vec2 q=p.xy-bend(p.z);float a=atan(q.y,q.x)/TAU+p.z*.006;
   float w=a*36.,k=floor(w);
@@ -261,6 +252,7 @@ vec3 wall(vec3 p,float t){
   float glaze=.5+.5*vn(vec2(fract(a)*90.,p.z*.6));
   float ring=smoothstep(.06,.0,abs(fract(p.z*.125)-.5)*2.-.0)*.12;
   vec3 c=H2*(.012+.035*glaze)+(H1+.06)*fil*2.6*(.18+1.25*d)+H1*d*.16*glaze*glaze+H1*ring*.25;
+  float near=p.z-Q;near=1.1/(1.1+near*near);c+=(H1*(.22+.5*glaze)+(H1+.12)*fil*3.2)*near;  // the glass it is passing
   return c;
 }
 bool trace(vec3 ro,vec3 rd,int n,out vec3 p,out float t){
@@ -277,11 +269,10 @@ void main(){
   vec3 p;float t;vec3 col;float al=1.;
   if(trace(ro,rd,46,p,t)){
     vec3 n=normalize(vec3(bend(p.z)-p.xy,0.));
-    vec2 wd=words(p,t);col=wall(p,t)*(1.-.72*wd.y*smoothstep(26.,10.,t));
+    col=wall(p,t);
     // glass: the wall also mirrors the wall across from it
     vec3 rr=reflect(rd,n),p2;float t2,fr=.12+.88*pow(1.-sat(dot(-rd,n)),4.);
     if(trace(p+n*.02,rr,14,p2,t2))col=mix(col,wall(p2,t+t2)*1.15,fr*.62);
-    col+=(H1*3.4+vec3(1.,.93,.88)*.75)*wd.x;
     float fog=1.-exp(-t*.034);
     float open=smoothstep(26.,4.,Z.y-z);
     float heart=fog*fog*fog*(1.-open*.85);col=mix(col,H1*(1.1+.9*data(z+22.)),heart*.9);col+=(H1*.8+vec3(1.,.9,.85)*.9)*pow(fog,9.)*(1.-open)*2.2;
@@ -290,6 +281,8 @@ void main(){
     vec2 q=ro.xy+rd.xy*((Z.y-ro.z)/rd.z)-bend(Z.y);
     float e=smoothstep(1.,.90,length(q));al=1.-e;col=(H1*2.6+.8)*al;
   }
+  vec3 q=vec3(bend(Q),Q)-ro;float ah=dot(q,rd),of=length(q-rd*ah);
+  if(ah>0.&&(ah<t+.4||al<1.))col+=(H1*(.020/(.006+of*of)*.55+.30/(.30+of*of)*.35)+vec3(1.,.93,.88)*.0045/(.0016+of*of)*.6)*smoothstep(Z.y+3.,Z.y,Q);
   O=vec4(col*Z.w,al)*A;
 }`;
 
@@ -624,13 +617,6 @@ export function createFilm(canvas) {
   const text = { name: texture(gl.LINEAR, true), time: texture(gl.LINEAR, true) }, map = texture(gl.LINEAR, true);
   gl.bindTexture(gl.TEXTURE_2D, map); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
   for (const t of [text.name, text.time, map]) blank(t, [0, 0, 0, 255]);
-  // the two messages, as flashes: what the browser asks, and what comes back
-  function message(line) {
-    const m = flashes(line), tex = texture(gl.NEAREST); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, m.w, m.h, 0, gl.RED, gl.UNSIGNED_BYTE, m.px); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
-    return { tex, w: m.w };
-  }
-  const ASK = message("GET / "), NAME = message("Daniel ");
   function setText(which, source) {
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.bindTexture(gl.TEXTURE_2D, text[which]); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, source); gl.generateMipmap(gl.TEXTURE_2D);
@@ -725,11 +711,11 @@ export function createFilm(canvas) {
       const s = u - AT.street, k = seg(s, -0.02, 1.34), climb = Math.sin(Math.PI * Math.min(1, k * 1.04)) ** 1.3, z = lerp(-1.4, 30, 0.3 * k + 0.7 * k * k), land = smooth(seg(k, 0.38, 0.62));   // between the buildings before the tall ones start
       scene("street", smooth(seg(s, 0, 0.14)), { C: [lerp(-0.62, 0, smooth(seg(k, 0.1, 0.55))) + 0.5 * climb * (1 - land), lerp(0.42, 0.10, k) + 2.1 * climb, z], V: [-0.10 * climb * (1 - land), -0.03 - 0.30 * climb - 0.75 * seg(k, 0.88, 1) ** 2, 0.08 * Math.sin(k * 5) * (1 - land)], Q: [z + lerp(1.6, 4.2, climb) * (1 - 0.93 * smooth(seg(s, 1.0, 1.25))), 1], H: RED, E: 1 });
     }
-    /* 5. a strand of glass, and the message in it */
+    /* 5. a strand of glass, and the beam in it */
     if (u > AT.glass - 0.1 && u < AT.tunnel + 0.1) {
-      const q = u - AT.glass, k = seg(q, -0.1, 1), into = smooth(seg(q, 0.80, 1.06)), cw = (0.43 * 0.66 * 2) / 9.6, x0 = 3 * k + 0.10 * Math.sin(t * 0.3), mid = x0 + 14.5 * cw, turn = lerp(-0.42, 0.30, smooth(k)) + 0.95 * into;
+      const q = u - AT.glass, k = seg(q, -0.1, 1), into = smooth(seg(q, 0.80, 1.06)), mid = lerp(0.8, 4.4, k) + 0.10 * Math.sin(t * 0.3), turn = lerp(-0.42, 0.30, smooth(k)) + 0.95 * into;
       const near = 2.45 * Math.max(1, Math.min(1.7, (H / W) * 0.72)), d = lerp(lerp(near + 4.4, near, smooth(seg(q, 0.1, 0.62))), 0.75, into), x = mid - Math.tan(Math.min(turn, 0.9)) * d;
-      scene("glass", smooth(seg(q, -0.03, 0.04)), { C: [x, 0.17 * Math.sin(mid * 0.23) + 0.10, 0.26 * Math.sin(mid * 0.17 + 1) - d], V: [turn, -0.13 + 0.10 * into, 0.05 * Math.sin(k * 3 + 1)], H: RED, E: 1, tx: { tex: ASK.tex, unit: 0 }, M: [ASK.w, x0, 74, 1] });
+      scene("glass", smooth(seg(q, -0.03, 0.04)), { C: [x, 0.17 * Math.sin(mid * 0.23) + 0.10, 0.26 * Math.sin(mid * 0.17 + 1) - d], V: [turn, -0.13 + 0.10 * into, 0.05 * Math.sin(k * 3 + 1)], H: RED, E: 1, Q: mid + lerp(-2.2, 1.6, smooth(seg(q, 0.05, 0.7))) + 5 * into });
     }
     /* 7. the Earth sits behind the end of the fiber */
     if (u > AT.tunnel + 0.45 && u < AT.hall + 0.16) {
@@ -764,12 +750,12 @@ export function createFilm(canvas) {
       scene("page", smooth(seg(s, -0.12, 0)), { tx: { tex: text.time, unit: 0 }, P: [PW, PH], K: [lerp(PW / 2, c[0], w), lerp(PH / 2, c[1], w), k, 0.95 * Math.sin(Math.PI * smooth(seg(s, 0.05, 1.11))) ** 1.2], Y: -0.2 * Math.sin(Math.PI * smooth(z)), L: [0, 0, 1, 0], N: [on(0.17), on(0.05), on(-0.09)], X: lerp(0.34, 0.62, z) });
     }
     /* 6 and 9. inside the glass, there and back */
-    const fiber = (a, end, len, hue, edge, msg, times, flow) => {
+    const fiber = (a, end, len, hue, edge, flow) => {
       const k = seg(u, a, end), z = len * (0.35 * k + 0.65 * k * k);
-      scene("fiber", smooth(seg(u, a - 0.08, a + 0.06)), { Z: [z, len + 0.35, flow, 1], H1: hue, H2: edge, tx: { tex: msg.tex, unit: 0 }, M: [msg.w, times] });
+      scene("fiber", smooth(seg(u, a - 0.08, a + 0.06)), { Z: [z, len + 0.35, flow, 1], H1: hue, H2: edge, Q: z + lerp(3.4, 7.5, smooth(seg(k, 0, 0.35))) });
     };
-    if (u > AT.tunnel - 0.08 && u < AT.globe + 0.2) fiber(AT.tunnel, AT.globe + 0.18, 76, RED, [0.32, 0.03, 0.05], ASK, 3, t * 9);
-    if (u > AT.back - 0.08 && u < AT.streetBack + 0.1) fiber(AT.back, AT.streetBack + 0.08, 62, BLUE, [0.03, 0.05, 0.36], NAME, 3, t * 9);
+    if (u > AT.tunnel - 0.08 && u < AT.globe + 0.2) fiber(AT.tunnel, AT.globe + 0.18, 76, RED, [0.32, 0.03, 0.05], t * 9);
+    if (u > AT.back - 0.08 && u < AT.streetBack + 0.1) fiber(AT.back, AT.streetBack + 0.08, 62, BLUE, [0.03, 0.05, 0.36], t * 9);
 
     gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.bindFramebuffer(gl.FRAMEBUFFER, chain[0].fb); gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);

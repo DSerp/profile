@@ -7,7 +7,7 @@ My personal site. It opens on a white page with my name on it, and scrolling goe
 - `public/index.html`: the page's text and styles.
 - `public/main.js`: ties it together. Scroll position is time, and time drives the film, the clock and the captions.
 - `public/film.js`: draws the film with WebGL2. Every scene is computed; there are no image files or libraries. `AT`, at the top, says when each scene begins, and the captions, clock and sound follow it.
-- `public/scenes.js`: three of the film's scenes (the room, the street and the strand of glass) and the dot letters that travel through the glass.
+- `public/scenes.js`: three of the film's scenes: the room, the street and the strands of glass.
 - `public/trip.js`: works out what this visit was like, from the browser's timings and what Cloudflare reports.
 - `public/places.js`: Cloudflare's cities, and the map drawing.
 - `public/zones.js`: roughly where each time zone is, from the public-domain tz database.

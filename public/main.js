@@ -46,13 +46,13 @@ const CAPTIONS = [
   [AT.room + 0.2, AT.street - 0.12, leaving, AT.room + 0.55],
   [AT.street + 0.2, AT.glass - 0.16, () => ["Then it went down the street.", network() ? `A cable carried it out to your provider's network, ${network()}.` : "A cable carried it out to your internet provider."], AT.street + 0.62],
   [AT.glass + 0.12, AT.globe - 0.1, (u) => ["There it became light.", u < AT.tunnel + 0.05
-    ? "Decoded, your request says GET /, which means “send me the home page.”"
+    ? "A laser flashed your request into a strand of glass. The real light is infrared, which your eyes can't see."
     : "The light runs down a glass core thinner than a hair and covers about 200 km every millisecond."], AT.glass + 0.6],
   [g + 0.22, g + 0.76, () => [home() ? "It set off from near you." : "It set off across the map.", "Most of the way is glass fiber, under the ground or on the sea floor."], g + 0.4],
   [g + 0.86, g + 1.3, () => [`${cities.length} cities could answer.`, "Each light is a city where Cloudflare has a data center."], g + 1.12],
   [g + 1.4, g + 2.02, () => trip.sample ? [`${up(placeName())} stands in.`, "This copy of the page isn't running on Cloudflare, so no data center answered. On the real site, the one that did lights up here."] : [`${up(placeName())} did.`, (trip.place ? `Your request went to Cloudflare's data center there${country() ? `, in ${country()}` : ""}.` : "This data center isn't on Cloudflare's public list yet, so it has no place on the map.") + (trip.rtt != null ? ` A round trip takes ${ms(trip.rtt)}.` : "")], g + 1.9],
   [h + 0.18, h + 1.26, (u) => { const [a, b] = cacheStory(); return [a, b && u < h + (askedOrigin() ? 0.96 : 0.88) ? b : `Your browser had the start of the page ${ms(trip.wait)} after asking for it.`]; }, h + 0.5],
-  [AT.back + 0.14, AT.screen - 0.16, (u) => ["The page came back.", u < AT.streetBack + 0.04 ? "Now the light carries this page's code. That's my name going by." : `It took the same way home: glass, street, router, ${device}.`], AT.back + 0.45],
+  [AT.back + 0.14, AT.screen - 0.16, (u) => ["The page came back.", u < AT.streetBack + 0.04 ? "This time the light was carrying this page's text and layout." : `It took the same way home: glass, street, router, ${device}.`], AT.back + 0.45],
   [AT.screen + 0.21, AT.screen + 0.67, () => ["And your screen lit up.", "First blue, then green, then red. Together they make white."], AT.screen + 0.45],
 ];
 const CHAPTERS = [

@@ -186,10 +186,10 @@ void main(){
   O=vec4(col,1.)*A;
 }`;
 
-/* Strands of optical fiber, close enough to see into. The light inside the nearest one is the message itself:
-   every dot is a flash, and the flashes stand where the letters are. */
+/* Strands of optical fiber, close enough to see into. The request runs along the nearest one as a beam,
+   held in the core by reflecting off its sides. */
 export const GLASS = `
-uniform vec3 C,V,H;uniform float E;uniform sampler2D tx;uniform vec4 M; // M: columns in the message, where it starts, columns to its repeat, how lit
+uniform vec3 C,V,H;uniform float E,Q;               // Q: how far along the strand the beam has got
 ${AIM}
 const float P=1.24;
 vec2 sway(float x){return vec2(.17*sin(x*.23),.26*sin(x*.17+1.));}
@@ -200,21 +200,26 @@ float field(vec3 p,out vec2 id){
   if(id.y<0.&&abs(id.x)<2.)return max(.0,min(-.5*P-q.y,1.5*P-abs(q.x)))+.10; // room for the camera
   return min(length(q-lay(id))-thick(id),wall+.20);
 }
-float dotAt(float col,float row){
-  float c=mod(col,M.z);if(c>=M.x||row<0.||row>7.)return 0.;
-  return texelFetch(tx,ivec2(int(c),int(row)),0).r;
+float lit(float x){float b=Q-x;return b>0.?.55+.45*exp(-b*.8):exp(b*9.);}
+// a beam, seen side on: x along the strand, y across it, r the core's radius, n where along itself it starts, m how shallow it runs
+vec3 beam(vec2 p,float r,float fp,vec3 hue,float n,float m){
+  float L=r*m,k=p.x/L+n,y=r*.96*(1.-2.*abs(fract(k*.5)*2.-1.)),d=abs(p.y-y)*.92;
+  float run=pow(.5+.5*cos((p.x-T*1.3)*2.1+n*9.),4.),w=.0042+fp*.8;
+  float hit=length(vec2((k-floor(k+.5))*L,p.y-(mod(floor(k+.5),2.)<.5?-r:r)*.96));  // where it meets the side
+  vec3 c=hue*(exp(-d*d/(w*w*7.))*(.9+2.2*run)+.0011/(.0011+d*d)*(.20+.55*run)+.012/(.012+d*d)*(.03+.12*run))+vec3(1.,.90,.84)*exp(-d*d/(w*w*1.4))*(.5+2.6*run);
+  return c+(hue+.18)*(.0010/(.0010+hit*hit)*(.45+1.2*run)+exp(-hit*hit*260.)*.10);
 }
 vec3 sky(vec3 d){                                    // what the glass mirrors: one long soft lamp overhead, one low behind
   return vec3(.86,.93,1.)*(pow(sat(1.-abs(d.y-.72)*2.6),3.)*.55+pow(sat(1.-abs(d.y+.55)*3.2),3.)*.10)+H*.03;
 }
-void main(){
-  vec3 rd=aim((vUv-.5)*R/min(R.y,R.x*1.3),1.35),p;float t=.05;vec2 id;bool hit=false;
-  for(int i=0;i<72;i++){p=C+rd*t;float d=field(p,id);if(d<.0015*t&&!(id.y<0.&&abs(id.x)<2.)){hit=true;break;}t+=d*.92;if(t>26.)break;}
+vec3 look(vec3 rd){
+  vec3 p;float t=.05;vec2 id;bool hit=false;
+  for(int i=0;i<72;i++){p=C+rd*t;float d=field(p,id);if(d<.0015*t&&!(id.y<0.&&abs(id.x)<2.)){hit=true;break;}t+=max(d*.92,.004*t);if(t>26.)break;} // never less than a small step, so a ray skimming a strand gets past it
   vec3 far=H*.020+vec3(.004,.005,.008),col=far;
   if(hit){
     vec2 c=sway(p.x)+lay(id),l=p.yz-c;float r=thick(id);vec3 n=vec3(0.,l/r);
     float slope=(sway(p.x+.05).y-sway(p.x-.05).y)*10.;n=normalize(n-vec3(n.z*slope,0.,0.));
-    float nv=sat(-dot(n,rd)),fr=.035+.965*pow(1.-nv,5.);
+    float nv=sat(-dot(n,rd)),fr=.035+.60*pow(1.-nv,5.)*smoothstep(0.,.16,nv);
     vec3 rf=refract(rd,n,1./1.45);float s=-l.y/(abs(rf.z)<.05?.05:rf.z);
     vec2 in2=vec2(p.x+rf.x*s,l.x+rf.y*s);            // where the bent ray crosses the middle of the strand
     float hero=id==vec2(0.)?1.:0.,core=r*.66,fp=t*1.0/min(R.y,R.x*1.3);
@@ -222,35 +227,20 @@ void main(){
     vec2 l2=l-rf.yz*2.*dot(l,rf.yz)/max(dot(rf.yz,rf.yz),.01);vec3 go=refract(rf,-vec3(0.,normalize(l2)),1.45);
     if(dot(go,go)<.5)go=reflect(rf,-vec3(0.,normalize(l2)));
     vec3 glass=vec3(.008,.011,.016)+sky(go)*vec3(.80,.92,1.)*1.15*E+vec3(.10,.15,.22)*smoothstep(.35,1.,abs(go.y))*.55*E;
-    glass*=.30+.70*smoothstep(.0,.22,nv);             // the dark rim
+    glass*=.50+.50*smoothstep(.0,.22,nv);             // the dark rim
     float edge=smoothstep(.016,.0,abs(abs(in2.y)-core)-.003);glass+=vec3(.10,.13,.17)*edge*.55; // where the core meets the glass around it
-    if(hero>.5){
-      float cw=core*2./9.6,x=(in2.x-M.y)/cw,y=(core-in2.y)/cw-.8,col0=floor(x),row=floor(y);vec2 f=vec2(x-col0,y-row)-.5;
-      float on=dotAt(col0,row),aa=fp/cw*1.2;
-      float d=length(max(abs(f)-vec2(.17,.12),0.))-.21;
-      float lamp=on*smoothstep(aa,-aa,d),tw=.82+.18*sin(T*9.+hash(vec2(mod(col0,M.z),row))*40.);
-      float halo=0.;for(int j=-1;j<=1;j++)for(int i2=-1;i2<=1;i2++){vec2 o=vec2(float(i2),float(j));halo+=dotAt(col0+o.x,row+o.y)*exp(-dot(f-o,f-o)*2.6);}
-      glass+=(H*lamp*(2.7*tw)+vec3(1.,.93,.88)*lamp*exp(-dot(f,f)*15.)*1.8+H*halo*.10)*M.w;
-      glass+=H*(.030+.05*pow(1.-nv,2.))*M.w*exp(-pow((in2.x-M.y-M.x*cw*.5)*.55,2.));
-    }else{                                           // someone else's flashes
-      float k=hash(id+3.),dir=hash(id+8.)>.5?1.:-1.,x=in2.x*1.4+dir*T*(1.6+2.4*k)+k*50.,i=floor(x),f=fract(x)-.5,on=step(.60,hash(vec2(i,k*99.)));
-      glass+=mix(vec3(.60,.72,1.),vec3(1.,.86,.66),step(.5,k))*on*smoothstep(.5,.25,abs(f))*exp(-pow(in2.y/core*1.7,2.))*.42*E;
+    if(hero>.5)glass+=(beam(in2,core,fp,H,0.,4.6)*smoothstep(core*1.12,core,abs(in2.y))+H*(.030+.06*pow(1.-nv,2.)))*lit(in2.x);
+    else{                                            // other people's traffic, and the beam's light on the glass around it
+      float k=hash(id+3.);
+      glass+=beam(vec2(in2.x*(hash(id+8.)>.5?1.:-1.),in2.y),core,fp,mix(vec3(.30,.48,1.),vec3(1.,.62,.26),step(.55,k)),k*7.,3.6+6.*hash(id+55.))*smoothstep(core*1.12,core,abs(in2.y))*(.10+.16*k)*E;
+      vec2 h=p.yz-sway(p.x);float hd=dot(h,h);glass+=H*(.03+.5*sat(-dot(n.yz,h)/sqrt(hd)))*.30/(.25+hd)*.75*smoothstep(1.4,-1.4,p.x-Q);
     }
     col=glass*(1.-fr)+sky(reflect(rd,n))*fr*2.2*E+vec3(.8,.9,1.)*pow(sat(dot(reflect(rd,n),normalize(vec3(.1,.9,-.35)))),60.)*.5*E;
     col=mix(col,far,1.-exp(-max(0.,t-2.)*.075));
   }
-  O=vec4(col,1.)*A;
-}`;
-
-/* The letters, five dots wide and eight tall. Each number is one column, read from the top down. */
-const DOTS = {
-  " ": [0, 0, 0, 0, 0], "/": [32, 16, 8, 4, 2], "<": [0, 8, 20, 34, 65], ">": [0, 65, 34, 20, 8],
-  G: [62, 65, 65, 81, 115], E: [127, 73, 73, 73, 65], T: [3, 1, 127, 1, 3], D: [127, 65, 65, 65, 62], S: [38, 73, 73, 73, 50],
-  a: [32, 84, 84, 120, 64], e: [56, 84, 84, 84, 24], i: [0, 68, 125, 64, 0], l: [0, 65, 127, 64, 0], n: [124, 8, 4, 4, 120], p: [252, 24, 36, 36, 24], r: [124, 8, 4, 4, 8], t: [4, 4, 63, 68, 36],
-};
-// Turns a line of text into a small picture, one pixel per flash.
-export function flashes(text) {
-  const w = text.length * 6, px = new Uint8Array(w * 8);
-  [...text].forEach((ch, i) => (DOTS[ch] || DOTS[" "]).forEach((bits, x) => { for (let y = 0; y < 8; y++) if ((bits >> y) & 1) px[y * w + i * 6 + x] = 255; }));
-  return { w, h: 8, px };
+  return col;
 }
+void main(){                                         // two looks per pixel, one above the other: the strands lie flat, so that is where edges step
+  vec2 uv=(vUv-.5)*R,h=vec2(0.,.25);float k=1./min(R.y,R.x*1.3);
+  O=vec4((look(aim((uv+h)*k,1.35))+look(aim((uv-h)*k,1.35)))*.5,1.)*A;
+}`;
