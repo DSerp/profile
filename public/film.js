@@ -94,6 +94,17 @@ vec3 panel(vec2 p,float fp,bool z){
   px+=vec3(.0035,.004,.0055)*(1.+m*2.5);           // glass is never quite black
   return mix(col,px*mix(1.,X,near),near);
 }
+// The page through a glass loupe, v from its middle: strong there, bending hard at its rim. The view speeds up toward the rim, so a
+// screen pixel there covers far more of the page than the magnification alone says; g is how much. One of four looks per pixel, so half.
+vec3 through(vec2 v,float fp){
+  const float A0=1./15.,A1=1./6.5;
+  float r=min(length(v)/L.z,1.),b=pow(r,5.),m=mix(1.,mix(A0,A1,b),L.w),g=mix(1.,mix(A0,A1,b)+5.*b*(A1-A0),L.w)*fp*.5;
+  vec3 c=panel(L.xy+v*m,g,true);
+  float rim=smoothstep(.80,1.,r);
+  if(rim>0.)c=mix(c,vec3(panel(L.xy+v*m*1.10,g,true).r,c.g,panel(L.xy+v*m*.90,g,true).b),rim);
+  return c;
+}
+const vec2 LOOKS[4]=vec2[4](vec2(-.125,-.375),vec2(.375,-.125),vec2(.125,.375),vec2(-.375,.125));
 void main(){
   vec2 q=vec2(vUv.x,1.-vUv.y)*P;
   float F=P.y*1.3;
@@ -103,28 +114,19 @@ void main(){
   vec3 C=vec3(K.xy,0.)-vec3(0.,-sp,cp)*K.z*F;
   vec2 p=C.xy+d.xy*(-C.z/d.z);
   float fp=max(length(dFdx(p)),length(dFdy(p)));
-  vec3 col;
-  float r=L.w>0.?length(q-L.xy)/L.z:9.;
-  if(r<1.){
-    // a glass loupe: strong in the middle, bending hard at its rim
-    float m=mix(1./15.,1./6.5,pow(r,5.));m=mix(1.,m,L.w);
-    vec2 v=q-L.xy;
-    col=panel(L.xy+v*m,fp*m,true);
-    float rim=smoothstep(.80,1.,r);
-    if(rim>0.){vec3 c2=vec3(panel(L.xy+v*m*1.10,fp*m,true).r,col.g,panel(L.xy+v*m*.90,fp*m,true).b);col=mix(col,c2,rim);}
-    vec2 n=v/L.z;
-    float hi=smoothstep(.10,.0,abs(length(n-vec2(-.05,-.06))-.90))*smoothstep(.2,1.,dot(normalize(n+1e-4),normalize(vec2(-.6,-.8))));
-    float lo=smoothstep(.07,.0,abs(r-.94))*smoothstep(.3,1.,dot(normalize(n+1e-4),normalize(vec2(.6,.8))));
-    col=col*(1.-.62*smoothstep(.72,1.,r))+hi*.9+lo*.45;
-    float e=smoothstep(1.,1.-2.5/L.z,r);
-    col=mix(vec3(.02),col,e);
-  }else{
+  vec3 col=vec3(0.);
+  vec2 v=q-L.xy,n=v/L.z;
+  float r=length(n),px1=P.y/R.y,glass=L.w>0.?sat((1.-r)*L.z/px1+.5):0.; // px1: one pixel of the picture. The glass's edge fades over it.
+  if(glass<1.){
     col=panel(p,fp,false);
-    if(L.w>0.){
-      float s=length(q-L.xy-vec2(.10,.17)*L.z)/L.z;
-      col*=1.-.42*L.w*smoothstep(1.32,.62,s);
-      col+=L.w*.5*smoothstep(.22,.0,length((q-L.xy)/L.z-vec2(.74,.93)))*vec3(1.);
-    }
+    if(L.w>0.)col*=1.-.42*L.w*smoothstep(1.32,.62,length(n-vec2(.10,.17))); // its shadow
+  }
+  if(glass>0.){
+    vec3 c=vec3(0.);for(int i=0;i<4+HOLD;i++)c+=.25*through(v+LOOKS[i]*px1,fp);
+    float hi=smoothstep(.10,.0,abs(length(n-vec2(-.05,-.06))-.90))*smoothstep(.2,1.,dot(normalize(n+1e-4),normalize(vec2(-.6,-.8))));
+    c=c*(1.-.62*smoothstep(.72,1.,r))+hi*.9;
+    c=mix(vec3(.02),c,smoothstep(1.,1.-2.5/L.z,r));
+    col=mix(col,c,glass);
   }
   O=vec4(col,1.)*A;
 }`;
