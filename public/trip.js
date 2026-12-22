@@ -5,8 +5,12 @@
 //     The IP address and location in it are ignored.
 //   From this page's own headers: the cache status and age.
 //   From the Worker (worker/index.js): the network name and Cloudflare's connection figures.
+//   Roughly where the visit came from, only to choose where the globe in the film opens: Cloudflare's
+//   estimate through the Worker, or else the browser's time zone. It is drawn, never written out.
 
 import { byCode, nation } from "./places.js";
+import { zonePlace } from "./zones.js";
+import { AT } from "./film.js";
 
 /* ---------- set by the site owner ---------- */
 export const SITE = {
@@ -15,7 +19,17 @@ export const SITE = {
   server: null,
   // The Worker answers here.
   edge: "/edge-info",
+  // Opens the globe near the visitor. false opens it over the data center.
+  startNearVisitor: true,
 };
+// Where to open the globe. Keep this out of the page's text: a point on a globe is fine, a written location isn't.
+let start;
+export function startingPoint() {
+  if (!SITE.startNearVisitor) return null;
+  if (trip.near) return trip.near;
+  if (start === undefined) try { start = zonePlace(Intl.DateTimeFormat().resolvedOptions().timeZone); } catch (e) { start = null; }
+  return start;
+}
 
 const SAMPLE_CITY = "YYZ", SAMPLE_RTT = 12;
 
@@ -23,7 +37,7 @@ export const trip = {
   sample: true, code: null, place: null,
   asked: 0, firstByte: 0, lastByte: 0, light: 0, // moments, in ms after the visitor asked for the page
   dns: null, connect: null, tls: null, wait: null, ready: null, proto: "", steps: null,
-  rtt: null, rttFrom: null, rate: null, kex: null, network: null, cache: null, edge: null, origin: null,
+  rtt: null, rttFrom: null, rate: null, kex: null, network: null, cache: null, edge: null, origin: null, near: null,
 };
 
 /* ---------- words for numbers ---------- */
@@ -72,12 +86,12 @@ export function readTimings() {
   const p = n.nextHopProtocol || "";
   trip.proto = p === "h3" ? "HTTP/3" : p === "h2" ? "HTTP/2" : p.toUpperCase();
   trip.steps = [
-    ["Find my server's address", at(n.domainLookupStart), at(n.domainLookupEnd), "out"],
+    ["Look up this site's address", at(n.domainLookupStart), at(n.domainLookupEnd), "out"],
     ["Open a connection", at(n.connectStart), at(tls || n.connectEnd), "out"],
     ["Agree on encryption keys", at(tls || n.connectEnd), at(n.connectEnd), "out"],
-    ["Ask, and wait for the answer", at(n.requestStart), at(n.responseStart), "wait"],
-    ["Receive the page", at(n.responseStart), at(n.responseEnd), "back"],
-    ["Lay it out and light the screen", at(n.responseEnd), trip.light, "light"],
+    ["Ask for the page and wait", at(n.requestStart), at(n.responseStart), "wait"],
+    ["Download the page", at(n.responseStart), at(n.responseEnd), "back"],
+    ["Draw it on your screen", at(n.responseEnd), trip.light, "light"],
   ];
   // Cloudflare's Server-Timing entries, when the site has them turned on. Shown as given.
   for (const s of n.serverTiming || []) {
@@ -106,6 +120,8 @@ function edgeInfo(o) {
   trip.network = s(o.network, 80); trip.kex = s(o.kex, 40) || trip.kex; trip.rate = f(o.rate) || trip.rate;
   const r = f(o.rtt); if (r && r < 5000) { trip.rtt = r; trip.rttFrom = "worker"; }
   const c = s(o.colo, 8); if (c && /^[A-Z]{3}$/.test(c)) colo = c;
+  const [la, lo] = Array.isArray(o.near) ? o.near : []; // for the globe only
+  if (typeof la === "number" && typeof lo === "number" && Math.abs(la) <= 90 && Math.abs(lo) <= 180) trip.near = { la, lo };
 }
 async function probe() {
   if (SITE.edge) try { const r = await get(SITE.edge); if (r.ok && /json/i.test(r.headers.get("content-type") || "")) edgeInfo(await r.json()); } catch (e) {}
@@ -153,7 +169,7 @@ export async function measure() {
 /* ---------- the clock: how many ms into the visit each part of the film is ---------- */
 export function clockAt(u) {
   const T = trip.light, half = Math.min((trip.rtt || 0) / 2, Math.max(0, trip.firstByte - trip.asked) / 2);
-  const marks = [[1.8, 0], [3.5, trip.asked], [5.75, trip.asked + half], [7.6, Math.max(trip.asked + half, trip.firstByte - half)], [8.3, trip.firstByte], [8.7, trip.lastByte], [9.45, T]];
+  const marks = [[AT.chip, 0], [AT.room, trip.asked], [AT.globe + 1.56, trip.asked + half], [AT.hall + 1.36, Math.max(trip.asked + half, trip.firstByte - half)], [AT.roomBack, trip.firstByte], [AT.screen + 0.15, trip.lastByte], [AT.screen + 0.9, T]];
   let v = 0;
   for (let i = 0; i < marks.length; i++) {
     const [a, x] = marks[i];

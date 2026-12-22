@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Daniel Serpa, senior software engineer</title>
-<meta name="description" content="Daniel Serpa is a senior software engineer in Toronto who builds software you don't have to wait for. This page replays the milliseconds it took to reach you.">
+<meta name="description" content="Daniel Serpa is a senior software engineer in Toronto who builds software you don't have to wait for. Follow this page's trip to your screen in slow motion.">
 <meta property="og:title" content="Daniel Serpa, senior software engineer">
-<meta property="og:description" content="Software you don't have to wait for. Scroll back through the milliseconds this page took to reach you.">
+<meta property="og:description" content="I build software you don't have to wait for. Follow this page's trip to your screen in slow motion.">
 <meta property="og:type" content="website">
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M0 0h32v32H0z'/%3E%3Cpath fill='%23ff2b12' d='M4 4h6v24H4z'/%3E%3Cpath fill='%2300d45a' d='M13 4h6v24h-6z'/%3E%3Cpath fill='%232a4dff' d='M22 4h6v24h-6z'/%3E%3C/svg%3E">
@@ -17,8 +17,10 @@
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400..700&display=swap"></noscript>
 <link rel="modulepreload" href="main.js">
 <link rel="modulepreload" href="film.js">
+<link rel="modulepreload" href="scenes.js">
 <link rel="modulepreload" href="trip.js">
 <link rel="modulepreload" href="places.js">
+<link rel="modulepreload" href="zones.js">
 <link rel="modulepreload" href="demos.js">
 <link rel="modulepreload" href="sound.js">
 <script>document.documentElement.classList.add("js")</script>
@@ -72,7 +74,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .acts{display:flex;flex-wrap:wrap;gap:6px 24px}
 .end,.cap,.clock,.line,.pin,html:not(.live) .needs-film{display:none}
 
-.live #film{height:1100vh;height:1100lvh}
+/* --len is the film's length, set by main.js: each unit is a little under a screen of scrolling */
+.live #film{height:calc(100vh + var(--len,15)*78vh);height:calc(100lvh + var(--len,15)*78lvh)}
 .live .stage{position:sticky;top:0;height:100vh;height:100lvh;min-height:0}
 .live #cv{display:block}
 .live .foot{padding-bottom:calc(clamp(20px,3vw,36px) + var(--bar) + env(safe-area-inset-bottom))}
@@ -228,7 +231,7 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
     <div class="foot" id="foot">
       <p class="lead">Senior software engineer in Toronto. I build software you don't have to wait for.</p>
       <div class="take">
-        <p id="took">This page crossed a lot of glass to reach you.</p>
+        <p id="took">This page reached you as light, through glass fiber.</p>
         <div class="acts"><a class="btn" href="#work" id="skip">See my work</a></div>
       </div>
     </div>
@@ -240,8 +243,8 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
       <div class="gap"></div>
       <h2 class="mono" id="total"><span>0 ms</span></h2>
       <div class="foot">
-        <p class="lead">From your click to the first light on your screen.</p>
-        <div class="take"><p>That was the whole trip. Here is my work, measured on the same clock.</p></div>
+        <p class="lead">That's how long it took from your click to this page.</p>
+        <div class="take"><p>That was the whole trip. Next, a few things I've built.</p></div>
       </div>
     </div>
   </div>
@@ -253,14 +256,14 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
   <h2 class="rise">Under 10 ms</h2>
   <div class="two">
     <div class="stack">
-      <p class="lead rise">The delay I added between a real phone and the person driving it from a browser.</p>
-      <p class="rise">At Level Access I built Live App Testing, the company's first mobile accessibility product. Customers upload an app once, open it on a real Sauce Labs device, and drive it from the web: video out, touch and keyboard back, over sockets at 25 frames a second.</p>
-      <p class="rise">I built the NestJS services and job queues behind each session, and I lead the front end in Angular. The follow-up is an Electron desktop app that finds your own real and virtual devices and scans what's on their screens.</p>
+      <p class="lead rise">Testers use a real phone live, from their browser. My part of the trip takes less than 10 ms.</p>
+      <p class="rise">At Level Access I built Live App Testing, the company's first product for checking the accessibility of mobile apps. Customers upload their app and open it on a real phone hosted by Sauce Labs. They see the phone's screen at 25 frames a second, and their taps and typing go straight back to it.</p>
+      <p class="rise">I built the backend in NestJS, with job queues that set up each session, and I lead the front-end work in Angular. I also built the follow-up, an Electron desktop app that scans apps on your own devices, real or virtual.</p>
       <p class="job rise">Software Engineer, December 2024 to now</p>
     </div>
-    <div class="pad rise" id="pad" role="img" aria-label="Three lights chase your pointer: red with no delay, green 10 milliseconds later, blue as late as this page was. Where they meet, they make white.">
+    <div class="pad rise" id="pad" role="img" aria-label="Three lights follow your pointer. Red keeps up with it, green is 10 milliseconds behind, and blue is behind by the time this page took to load. Where all three overlap, they make white.">
       <canvas></canvas>
-      <ul class="key" aria-hidden="true"><li style="--c:var(--red)">Your pointer</li><li style="--c:var(--green)">10 ms later</li><li style="--c:var(--sky)" id="late">100 ms later</li></ul>
+      <ul class="key" aria-hidden="true"><li style="--c:var(--red)">Your pointer</li><li style="--c:var(--green)">10 ms behind</li><li style="--c:var(--sky)" id="late">100 ms behind</li></ul>
     </div>
   </div>
 </section>
@@ -270,21 +273,21 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
   <div class="waits" id="waits" data-ui>
     <figure class="rise">
       <div class="scr" aria-hidden="true"><div style="--c:var(--red)">Identity</div><div style="--c:var(--blue)">Accounts</div><div style="--c:var(--green);--t:#000">Cards</div><div style="--c:#fff;--t:#000">Loans</div></div>
-      <figcaption><span>Before: everything, then the page</span><output id="t-old" aria-live="off">40 s</output></figcaption>
+      <figcaption><span>Before: nothing shows until it's all loaded</span><output id="t-old" aria-live="off">40 s</output></figcaption>
     </figure>
     <figure class="rise">
       <div class="scr" aria-hidden="true"><div style="--c:var(--red)">Identity</div><div style="--c:var(--blue)">Accounts</div><div style="--c:var(--green);--t:#000">Cards</div><div style="--c:#fff;--t:#000">Loans</div></div>
-      <figcaption><span>After: each part when it's ready</span><output id="t-new" aria-live="off">5 s</output></figcaption>
+      <figcaption><span>After: each part shows once it's ready</span><output id="t-new" aria-live="off">5 s</output></figcaption>
     </figure>
   </div>
   <div class="two">
     <div class="stack">
-      <p class="lead rise"><span class="needs-js">Both screens are loading in real time.</span> I drew the screens, but the wait was real: about 40 seconds for an agent at CIBC's contact centre, with a customer on the line.</p>
+      <p class="lead rise">Agents at CIBC's contact centre used to wait about 40 seconds for a customer's page, with that customer on the phone. <span class="needs-js">These sketches of the old and new screens load at the real speed.</span></p>
       <p class="rise"><button class="btn" id="again" type="button">Start both again</button></p>
     </div>
     <div class="stack">
-      <p class="rise">The old .NET Framework app reloaded everything on every click. I led its rewrite in C#, .NET and Angular, and split up the caller's profile so an agent could move on before all of it arrived. Page loads went from about 40 seconds to between 1 and 5.</p>
-      <p class="rise">As lead developer I also wrote and assigned the team's tickets, reviewed code and interviewed candidates. We cut dependencies on other teams by half, so fixes and features shipped sooner.</p>
+      <p class="rise">The old .NET Framework app reloaded the whole page on every click. I led the rewrite in C#, .NET and Angular. The new app loads a customer's profile in parts, so an agent can open the accounts while the loans are still loading. Pages came up in 1 to 5 seconds, depending on what the agent needed first.</p>
+      <p class="rise">I was the lead developer, so I also wrote and assigned the team's tickets, reviewed code and interviewed candidates. We cut our dependencies on other teams in half, which got fixes and features out sooner.</p>
       <p class="job rise">Senior Software Developer, December 2021 to December 2024</p>
     </div>
   </div>
@@ -295,7 +298,7 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
   <div class="two">
     <div class="stack">
       <h3 class="rise">Soiree</h3>
-      <p class="rise">Turns the phones at a party into one shared disposable camera. Guests scan a code, there's no app to install, and every shot lands in one album. People have used it at about 30 events.</p>
+      <p class="rise">Soiree turns the phones at a party into one shared disposable camera. Guests scan a code and start taking photos, without installing an app, and every photo goes into the same album. It's been used at about 30 events.</p>
       <p class="rise">Java, Spring Boot, Angular, Redis, PostgreSQL, Google Cloud</p>
       <p class="rise"><a class="btn" href="https://soiree.app">Visit soiree.app</a></p>
     </div>
@@ -304,20 +307,20 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
   <div class="mt">
     <div class="side">
       <h3 class="rise">RuneLite, 13 merged pull requests</h3>
-      <p class="rise">The open-source client people play Old School RuneScape with. I added autocomplete to the hiscore search, a timer for the Blast Furnace coffer, and features in the Loot Tracker. <a href="https://github.com/runelite/runelite/pulls?q=is:pr+is:merged+author:DSerp">Read all 13</a></p>
+      <p class="rise">RuneLite is an open-source client for the game Old School RuneScape. I added autocomplete to its hiscore search, a countdown for the Blast Furnace coffer, and boxes you can collapse in the Loot Tracker. <a href="https://github.com/runelite/runelite/pulls?q=is:pr+is:merged+author:DSerp">See all 13</a></p>
     </div>
     <div class="prs cells" id="prs" aria-hidden="true" style="margin-top:clamp(28px,3vw,44px)"></div>
   </div>
 </section>
 
 <section class="field blue wrap" id="about">
-  <h2 class="rise">Six years of real&#8209;time&nbsp;web</h2>
+  <h2 class="rise">Six years of building&nbsp;software</h2>
     <div class="says">
-      <p class="lead rise">I'm a full-stack engineer. Most of what I've built is on the web, has to answer while someone is waiting, and runs on TypeScript, Angular and Node.js, or .NET and Java.</p>
-      <p class="lead rise">In March 2027 I'm co-presenting "Building Accessibility into AI-Powered Developer Workflows" at the CSUN Assistive Technology Conference.</p>
+      <p class="lead rise">I'm a full-stack engineer. I mostly build for the web, in TypeScript with Angular and Node.js, or in Java and .NET. A lot of it needs to be fast. A bank agent has a customer on the phone, or a tester is tapping on a phone through a browser, and neither should have to wait.</p>
+      <p class="lead rise">In March 2027 I'm co-presenting “Building Accessibility into AI-Powered Developer Workflows” at the CSUN Assistive Technology Conference.</p>
     </div>
     <div class="rec">
-      <div class="rise"><h3>Before CIBC</h3><ul><li>Software Developer at Tata Consultancy Services, consulting for TD Bank, July 2020 to November 2021. I brought customer data together for its master data project and built dashboards executives used to decide things.</li></ul></div>
+      <div class="rise"><h3>Before CIBC</h3><ul><li>I was a software developer at Tata Consultancy Services from July 2020 to November 2021, consulting for TD Bank. I consolidated customer data for the bank's master data project, and I built dashboards its executives used to make decisions.</li></ul></div>
       <div class="rise"><h3>School</h3><ul><li>DevOps certificate, University of Toronto, expected December 2026</li><li>Diploma in Computer Programming, Seneca Polytechnic, 2017 to 2019</li></ul></div>
       <div class="rise"><h3>Languages and frameworks</h3><ul><li>TypeScript, JavaScript, Java, C#, Python, Swift, SQL</li><li>Angular, Node.js, NestJS, Express, Electron, .NET, Spring Boot</li></ul></div>
       <div class="rise"><h3>Data and cloud</h3><ul><li>MongoDB, PostgreSQL, Redis, BullMQ, Hadoop</li><li>AWS, Azure, Google Cloud, Docker, CI/CD</li></ul></div>
@@ -330,8 +333,8 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
   <div class="two">
     <div class="stack">
       <p class="lead rise" id="where"></p>
-      <p class="rise">Your browser timed the visit and Cloudflare reported how it answered. This page shows you both and keeps neither. It never reads your IP address or location. The scenes are drawn; the numbers are yours.</p>
-      <div class="rise" id="pick" hidden><label for="sel">Send the film to another data center</label><select id="sel"></select></div>
+      <p class="rise">These numbers come from your browser and from Cloudflare, and nothing here is saved. The film's scenes are drawn, but its times are from your visit.<span id="guess" hidden> The globe starts from an estimate of where you're connecting from, which can be wrong.</span></p>
+      <div class="rise" id="pick" hidden><label for="sel">Try the trip to another data center</label><select id="sel"></select></div>
       <p class="rise needs-film"><button class="btn" id="rewatch" type="button">Play the trip again</button></p>
     </div>
     <dl class="facts rise" id="facts"></dl>
@@ -341,6 +344,7 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
 
 <footer class="field ink wrap" id="contact" style="padding-bottom:calc(28px + env(safe-area-inset-bottom))">
   <h2 class="rise">Got something slow?</h2>
+  <p class="lead rise" style="margin-top:clamp(20px,2.4vw,32px)">Tell me about it, or just say hi.</p>
   <a class="mail" id="mail" href="mailto:daniel@serpa.dev" aria-label="daniel@serpa.dev">daniel@serpa.dev</a>
   <div class="links"><div><a href="https://github.com/DSerp">GitHub</a><a href="https://www.linkedin.com/in/serpadaniel">LinkedIn</a></div><a href="#film">Back to the start</a></div>
 </footer>

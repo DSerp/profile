@@ -1,15 +1,16 @@
 // Ties the page together: scroll position is time, and time drives the film, the clock and the captions.
 
-import { createFilm, LENGTH, clamp, seg, smooth } from "./film.js";
+import { createFilm, AT, LENGTH, clamp, seg, smooth } from "./film.js";
 import { cities, byCode, nation, drawMap } from "./places.js";
-import { trip, measure, readTimings, goTo, cacheFrom, clockAt, ms, ago, speed, placeName, country, postQuantum, askedOrigin, SITE } from "./trip.js";
+import { trip, measure, readTimings, goTo, cacheFrom, clockAt, ms, ago, speed, placeName, country, postQuantum, askedOrigin, startingPoint, SITE } from "./trip.js";
 import { createSound } from "./sound.js";
 import { chase, wait, edges } from "./demos.js";
 
 const $ = (id) => document.getElementById(id);
 const root = document.documentElement, stage = $("stage"), film = $("film"), canvas = $("cv");
 let calm = matchMedia("(prefers-reduced-motion: reduce)").matches; // stills in place of the film
-const PLAY_SECONDS = 46;
+const PLAY_SECONDS = 64;
+const device = /Mobi/i.test(navigator.userAgent) ? "phone" : "computer";
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 
 /* ---------- words ---------- */
@@ -18,66 +19,78 @@ const network = () => trip.network && trip.network.replace(/,?\s+(inc|llc|ltd|li
 
 function cacheStory() {
   // The Worker serves this page out of Cloudflare's own storage, unless SITE.server says there is a server behind it.
-  const c = trip.cache, own = SITE.server, server = own ? "my own server" + (own.city ? ` in ${own.city}` : "") : "its storage", ask = own ? "asked" : "fetched it from", took = trip.origin != null ? ` That took ${ms(trip.origin)}.` : "";
+  const c = trip.cache, own = SITE.server, server = own ? "my own server" + (own.city ? ` in ${own.city}` : "") : "its storage", took = trip.origin != null ? ` That took ${ms(trip.origin)}.` : "";
   switch (c && c.state) {
-    case "hit": return ["It already had a copy.", `The page came straight from Cloudflare's cache${c.age != null ? `, saved ${ago(c.age)} before you asked` : ""}.`];
-    case "origin": return [own ? "It had to go and ask." : "It had to go and look.", `This page wasn't in the cache, so Cloudflare ${ask} ${server}.${took}`];
-    case "filled": return ["You're the first in a while.", `This page wasn't in the cache, so Cloudflare ${ask} ${server} and kept a copy for the next visitor.${took}`];
-    case "expired": return ["Its copy was out of date.", `So Cloudflare fetched a fresh one from ${server}.${took}`];
-    case "reval": return ["It checked its copy first.", `Cloudflare checked with ${server} whether this page had changed. It hadn't.${took}`];
-    case "pass": return [own ? "It passed your request on." : "It went and got the page.", `Cloudflare doesn't cache this page, so it ${ask} ${server}.${took}`];
+    case "hit": return ["It already had a copy.", c.age != null ? `This page was saved there ${ago(c.age)} before you asked, so it could be sent straight back.` : "This page was already saved there, so it could be sent straight back."];
+    case "origin": return ["It didn't have a copy.", `Cloudflare had to fetch this page from ${server} first.${took}`];
+    case "filled": return ["You're the first in a while.", `There was no saved copy of this page, so Cloudflare fetched it from ${server}. It kept one for the next visitor.${took}`];
+    case "expired": return ["Its copy was out of date.", `Cloudflare fetched a fresh one from ${server}.${took}`];
+    case "reval": return ["It checked its copy first.", `Cloudflare asked ${server} whether this page had changed. It hadn't, so you got the saved copy.${took}`];
+    case "pass": return ["It went and got the page.", `Cloudflare doesn't keep a saved copy of this page, so it fetched it from ${server}.${took}`];
   }
   return ["A server found this page.", ""];
 }
+function leaving() { // how it left the device. Only some phones say which; everyone else gets the likely answer.
+  const by = navigator.connection && navigator.connection.type;
+  if (by === "cellular") return ["It left by radio.", "Your phone sent it to a cell tower as radio waves. On Wi-Fi, they would fill the room like this on their way to the router."];
+  return ["It crossed the room.", (by === "wifi" ? "Your Wi-Fi" : "If you're on Wi-Fi, your " + device) + " sent it as radio waves a few centimetres long. The router by the window picked them up."];
+}
 
-// When each caption shows (from, to), and what it says at that point in the film.
+// When each caption shows (from, to), what it says at that point in the film, and the moment to show as a still.
+const g = AT.globe, h = AT.hall;
 const CAPTIONS = [
-  [1.14, 1.8, () => ["You asked for this page.", "Look closely at the white. It's made of red, green and blue lights too small to tell apart."]],
-  [2.02, 3.34, (u) => ["Your computer got to work.", u < 2.7
-    ? trip.dns >= 1 ? `First it had to find my server's address. That took ${ms(trip.dns)}.` : "It already knew my server's address, so it skipped the lookup."
-    : (trip.connect + trip.tls >= 1 ? `Then it opened an encrypted connection, in ${ms(trip.connect + trip.tls)}.` : "The encrypted connection was already open, so it reused it.") + (postQuantum() ? " The keys were agreed with post-quantum cryptography." : "")]],
-  [3.62, 4.62, (u) => ["Then it became light.", u < 4.1
-    ? "Infrared, in a core of glass thinner than a hair, covering about 200 km every millisecond."
-    : (network() ? `It left over the network of ${network()}. ` : "") + "The flashes drawn here spell GET, the first word your browser says."]],
-  [4.86, 5.46, () => [`${cities.length} cities could answer.`, "Each light is a city where Cloudflare has a data center."]],
-  [5.52, 6.16, () => trip.sample ? [`${up(placeName())} stands in.`, "This copy of the page isn't being served by Cloudflare, so no data center answered. On the real site, the one that did lights up here."] : [`${up(placeName())} did.`, (trip.place ? `That's Cloudflare's ${trip.code} data center${country() ? `, in ${country()}` : ""}. ` : "It isn't on Cloudflare's public list yet, so it has no place on the map. ") + (trip.rtt != null ? `There and back takes ${ms(trip.rtt)}.` : "")]],
-  [6.42, 7.5, (u) => { const [h, s] = cacheStory(); return [h, s && (u < 7.12 || !askedOrigin()) && u < 7.2 ? s : `The first byte came back ${ms(trip.wait)} after your browser asked${trip.proto ? `, over ${trip.proto}` : ""}.`]; }],
-  [7.8, 8.42, () => ["The page came back.", "Same glass, other direction. These flashes spell Hi, I'm Daniel."]],
-  [8.76, 9.22, () => ["And your screen lit up.", "Blue, then green, then red. Together they make white."]],
+  [1.14, 1.8, () => ["You asked for this page.", "Up close, the white on your screen is made of tiny red, green and blue lights."], 1.52],
+  [2.02, 3.34, (u) => [`Your ${device} got to work.`, u < 2.7
+    ? trip.dns >= 1 ? `First it looked up this site's address, which took ${ms(trip.dns)}.` : "It already knew this site's address, so it didn't have to look it up."
+    : (trip.connect + trip.tls >= 1 ? `Then it opened an encrypted connection, which took ${ms(trip.connect + trip.tls)}.` : "It already had an encrypted connection open, so it used that.") + (postQuantum() ? " The encryption keys are designed to resist quantum computers." : "")], 2.62],
+  [AT.room + 0.2, AT.street - 0.12, leaving, AT.room + 0.55],
+  [AT.street + 0.2, AT.glass - 0.16, () => ["Then it went down the street.", network() ? `A cable carried it out to your provider's network, ${network()}.` : "A cable carried it out to your internet provider."], AT.street + 0.62],
+  [AT.glass + 0.12, AT.globe - 0.1, (u) => ["There it became light.", u < AT.tunnel + 0.05
+    ? "Decoded, your request says GET /, which means “send me the home page.”"
+    : "The light runs down a glass core thinner than a hair and covers about 200 km every millisecond."], AT.glass + 0.6],
+  [g + 0.22, g + 0.76, () => [home() ? "It set off from near you." : "It set off across the map.", "Most of the way is glass fiber, under the ground or on the sea floor."], g + 0.4],
+  [g + 0.86, g + 1.3, () => [`${cities.length} cities could answer.`, "Each light is a city where Cloudflare has a data center."], g + 1.12],
+  [g + 1.4, g + 2.02, () => trip.sample ? [`${up(placeName())} stands in.`, "This copy of the page isn't running on Cloudflare, so no data center answered. On the real site, the one that did lights up here."] : [`${up(placeName())} did.`, (trip.place ? `Your request went to Cloudflare's data center there${country() ? `, in ${country()}` : ""}.` : "This data center isn't on Cloudflare's public list yet, so it has no place on the map.") + (trip.rtt != null ? ` A round trip takes ${ms(trip.rtt)}.` : "")], g + 1.9],
+  [h + 0.18, h + 1.26, (u) => { const [a, b] = cacheStory(); return [a, b && u < h + (askedOrigin() ? 0.96 : 0.88) ? b : `Your browser had the start of the page ${ms(trip.wait)} after asking for it.`]; }, h + 0.5],
+  [AT.back + 0.14, AT.screen - 0.16, (u) => ["The page came back.", u < AT.streetBack + 0.04 ? "Now the light carries this page's code. That's my name going by." : `It took the same way home: glass, street, router, ${device}.`], AT.back + 0.45],
+  [AT.screen + 0.21, AT.screen + 0.67, () => ["And your screen lit up.", "First blue, then green, then red. Together they make white."], AT.screen + 0.45],
 ];
 const CHAPTERS = [
-  ["Your screen", 0.5, 1.8, "currentColor", 1.35], ["Your computer", 1.8, 3.5, "var(--red)", 2.5], ["The glass fiber", 3.5, 4.75, "var(--red)", 3.75], ["The data center", 4.75, 6.3, "var(--red)", 5.0],
-  ["The server", 6.3, 7.64, "var(--green)", 6.55], ["The way back", 7.64, 8.7, "var(--sky)", 7.9], ["Your screen again", 8.7, 9.7, "currentColor", 8.92],
+  ["Your screen", 0.5, AT.chip, "currentColor", 1.35], ["Your " + device, AT.chip, AT.room, "var(--red)", 2.5], ["Across the room", AT.room, AT.street, "var(--red)", AT.room + 0.55], ["Down the street", AT.street, AT.glass, "var(--red)", AT.street + 0.6],
+  ["Through the glass", AT.glass, g, "var(--red)", AT.glass + 0.4], ["Across the map", g, h, "var(--red)", g + 0.95], ["The server", h, AT.back, "var(--green)", h + 0.32], ["The way back", AT.back, AT.screen, "var(--sky)", AT.back + 0.36], ["Your screen again", AT.screen, AT.screen + 1.15, "currentColor", AT.screen + 0.37],
 ];
 
 /* ---------- the parts of the page that show this visit's numbers ---------- */
 function fill() {
-  $("took").textContent = `This page took ${ms(trip.light)} to reach you.` + (root.classList.contains("live") ? " Scroll to go back through all of it, slowly." : "");
+  $("took").textContent = `This page took ${ms(trip.light)} to reach you.` + (root.classList.contains("live") ? " Scroll down to follow its trip in slow motion." : "");
+  $("trip-h").textContent = `Where your ${ms(trip.light)} went`;
   $("total").firstElementChild.textContent = ms(trip.light);
-  $("where").textContent = trip.sample ? `This copy isn't being served by Cloudflare, so ${placeName()} stands in for a real data center. The timings are real.` : `${up(placeName())} answered${country() ? `, in ${country()}` : ""}, and the first light reached your screen ${ms(trip.light)} after you asked.`;
+  $("where").textContent = trip.sample ? `This copy of the page isn't running on Cloudflare, so ${placeName()} stands in for a real data center. The timings are real.` : `${trip.place ? `Cloudflare's data center in ${placeName()}` : up(placeName())} answered, and this page appeared ${ms(trip.light)} after you asked for it.`;
+  $("guess").hidden = !home();
   const color = { out: "var(--red)", wait: "var(--green)", back: "var(--blue)", light: "var(--ink)" }, T = Math.max(1, trip.light);
   $("wf").replaceChildren(...(trip.steps || []).map(([name, a, b, kind], n) => {
     const bar = el("b"); bar.style.cssText = `--c:${color[kind]};--n:${n};left:${(100 * clamp(a / T)).toFixed(2)}%;width:${(100 * clamp((b - a) / T)).toFixed(2)}%`;
     const track = el("s", {}, bar); track.setAttribute("aria-hidden", "true");
     return el("li", {}, el("span", { textContent: name }), track, el("em", { textContent: b - a < 1 ? "<1 ms" : ms(b - a) }));
   }));
-  const cached = { hit: "Already saved nearby", origin: SITE.server ? "Fetched from my server" : "Fetched from storage", filled: "Fetched, then saved nearby", expired: "Saved copy refreshed", reval: "Saved copy checked", pass: "Not cached" };
-  const rows = [["Data center" + (trip.sample ? " (stand-in)" : ""), trip.place ? `${trip.place.city}, ${nation(trip.place.cc)}` : trip.code], ["There and back" + (trip.sample ? " (stand-in)" : ""), ms(trip.rtt)]];
+  const cached = { hit: "Had a saved copy", origin: SITE.server ? "Fetched from my server" : "Fetched from storage", filled: "Fetched, then saved", expired: "Old copy replaced", reval: "Saved copy checked", pass: "No saved copy" };
+  const rows = [["Data center" + (trip.sample ? " (stand-in)" : ""), trip.place ? `${trip.place.city}, ${nation(trip.place.cc)}` : trip.code], ["Round trip" + (trip.sample ? " (stand-in)" : ""), ms(trip.rtt)]];
   if (trip.network) rows.push(["Your network", trip.network]);
   if (trip.proto) rows.push(["Protocol", trip.proto]);
   if (postQuantum()) rows.push(["Encryption", "Post-quantum keys"]);
   if (trip.cache) rows.push(["Cloudflare's cache", cached[trip.cache.state] + (trip.cache.state === "hit" && trip.cache.age != null ? `, ${ago(trip.cache.age)} old` : "")]);
-  if (trip.rate) rows.push(["Speed Cloudflare saw", "about " + speed(trip.rate)]);
-  if (trip.edge != null) rows.push(["Time inside Cloudflare", ms(trip.edge)]);
+  if (trip.rate) rows.push(["Your connection's speed", "about " + speed(trip.rate)]);
+  if (trip.edge != null) rows.push(["Time spent at Cloudflare", ms(trip.edge)]);
   if (trip.origin != null && askedOrigin()) rows.push([SITE.server ? "Time at my server" : "Time fetching the page", ms(trip.origin)]);
-  if (trip.ready) rows.push(["Everything loaded", ms(trip.ready)]);
+  if (trip.ready) rows.push(["Everything loaded in", ms(trip.ready)]);
   $("facts").replaceChildren(...rows.map(([k, v]) => el("div", {}, el("dt", { textContent: k }), el("dd", { textContent: v }))));
   $("pick").hidden = !trip.sample;
-  $("late").textContent = lateBy() === Math.round(trip.light) ? `${ms(trip.light)} later, like this page` : `${lateBy()} ms later`;
+  $("late").textContent = lateBy() === Math.round(trip.light) ? `${ms(trip.light)} behind, the time this page took` : `${lateBy()} ms behind`;
   $("pin").textContent = trip.place ? trip.place.city : "";
   const said = CAPTIONS.map(([a, b, f]) => [...new Set([...f(a), ...f(b)])].filter(Boolean).join(" "));
   $("steps").replaceChildren(...said.map((s) => el("li", { textContent: s })));
 }
+const home = () => (trip.sample && !trip.place ? null : startingPoint());
 // The blue light trails by this page's own trip when that is short enough to watch, or by 100 ms.
 const lateBy = () => (trip.light >= 60 && trip.light <= 1500 ? Math.round(trip.light) : 100);
 
@@ -146,14 +159,14 @@ function relay() { // sizes or fonts changed
   if (!movie || calm) return;
   size(isSharp()); fitTotal(); letters($("name"), "name"); letters($("total"), "time"); lettersReady = true;
 }
-const isSharp = () => u < 0.36 || u > 9.72;
+const isSharp = () => u < 0.36 || u > AT.screen + 1.17;
 
 function overlays(now) {
-  stage.classList.toggle("light", u < 1.12 || u > 9.24); // on the white page, words show as its negative
+  stage.classList.toggle("light", u < 1.12 || u > AT.screen + 0.69); // on the white page, words show as its negative
   const heroOut = seg(u, 0.12, 0.4), foot = $("foot");
   foot.style.opacity = 1 - heroOut; foot.style.transform = `translateY(${-24 * heroOut}px)`; foot.classList.toggle("away", heroOut >= 1);
-  $("name").classList.toggle("away", u > 9.5); // the total takes its place
-  const fin = seg(u, 9.62, 9.82); $("end").style.opacity = fin; $("end").classList.toggle("away", fin <= 0);
+  $("name").classList.toggle("away", u > AT.screen + 0.95); // the total takes its place
+  const fin = seg(u, AT.screen + 1.07, AT.screen + 1.27); $("end").style.opacity = fin; $("end").classList.toggle("away", fin <= 0);
   // caption
   const c = CAPTIONS.find(([a, b]) => u >= a && u <= b), cap = $("cap");
   if (c) {
@@ -163,19 +176,19 @@ function overlays(now) {
   }
   cap.classList.toggle("on", !!c);
   // clock
-  const clock = $("clock"), v = clockAt(u), text = v.toFixed(trip.light < 1000 ? 1 : 0); clock.classList.toggle("on", u > 0.62 && u < 9.4);
+  const clock = $("clock"), v = clockAt(u), text = v.toFixed(trip.light < 1000 ? 1 : 0); clock.classList.toggle("on", u > 0.62 && u < AT.screen + 0.85);
   if (clock.dataset.v !== text) { clock.dataset.v = text; clock.innerHTML = [...text].map((d) => `<i${d === "." ? ' class="pt"' : ""}>${d}</i>`).join("") + "<small>ms</small>"; }
   // timeline
-  $("line").classList.toggle("on", u > 0.5 && u < 9.5);
+  $("line").classList.toggle("on", u > 0.5 && u < AT.screen + 0.95);
   CHAPTERS.forEach(([, a, b], i) => { const n = $("line").children[i]; n.style.setProperty("--p", seg(u, a, b).toFixed(3)); if (u >= a && u < b) n.setAttribute("aria-current", "step"); else n.removeAttribute("aria-current"); });
   // the city's name beside its light
-  const pin = $("pin"), show = trip.place && u > 5.56 && u < 6.06; pin.classList.toggle("on", !!show);
+  const pin = $("pin"), show = trip.place && u > g + 1.44 && u < g + 2.08; pin.classList.toggle("on", !!show);
   if (show) { const p = movie.goalOnScreen(u), w = stage.clientWidth, h = stage.clientHeight; pin.style.transform = `translate(${Math.min(w - pin.offsetWidth - 16, p.x * w + 26).toFixed(1)}px,${(p.y * h - 16).toFixed(1)}px)`; }
 }
 
 function glass(now, dt) {
   // The loupe rests over the name, drifting, until a pointer takes hold of it.
-  const w = stage.clientWidth, h = stage.clientHeight, d = page.d, atEnd = u > 9.7, box = (atEnd ? $("total") : $("name")).getBoundingClientRect(), s0 = stage.getBoundingClientRect();
+  const w = stage.clientWidth, h = stage.clientHeight, d = page.d, atEnd = u > AT.screen + 1.15, box = (atEnd ? $("total") : $("name")).getBoundingClientRect(), s0 = stage.getBoundingClientRect();
   loupe.r = clamp(Math.min(w, h) * 0.16, 60, 150);
   if (now > loupe.until) {
     const s = now / 1000; loupe.tx = box.left - s0.left + box.width * (atEnd ? 0.42 : 0.5) + Math.min(box.width * 0.36, w * 0.36) * Math.sin(s * 0.33 + (atEnd ? 1 : 0.4)); loupe.ty = box.top - s0.top + box.height * 0.52 + box.height * 0.24 * Math.sin(s * 0.71);
@@ -184,7 +197,7 @@ function glass(now, dt) {
   if (!loupe.born) { loupe.born = now + 1100; loupe.x = w + loupe.r * 1.3; loupe.y = h * 0.7; } // the name gets a moment to be read first
   const waiting = now < loupe.born && now > loupe.until;
   const k = waiting ? 0 : 1 - Math.exp(-dt * (now > loupe.until ? 2.2 : 16)); loupe.x += (loupe.tx - loupe.x) * k; loupe.y += (loupe.ty - loupe.y) * k;
-  const on = Math.max(1 - seg(u, 0.05, 0.3), seg(u, 9.82, 9.95)); loupe.on += (on - loupe.on) * (1 - Math.exp(-dt * 9));
+  const on = Math.max(1 - seg(u, 0.05, 0.3), seg(u, AT.screen + 1.27, AT.screen + 1.4)); loupe.on += (on - loupe.on) * (1 - Math.exp(-dt * 9));
   const grow = smooth(clamp(loupe.on));
   return grow > 0.01 ? [loupe.x * d, loupe.y * d, loupe.r * d * grow, grow] : [0, 0, 1, 0];
 }
@@ -199,6 +212,10 @@ function loop(now) {
   readScroll();
   const before = u; u += (target - u) * (1 - Math.exp(-dt * (playing ? 14 : 7.5)));
   if (Math.abs(target - u) < 0.0004) u = target;
+  // Just after the page opens, later scenes may still be getting ready. The film waits at the last finished one, then carries on.
+  if (movie.broken()) return dropFilm();
+  const reach = movie.reach();
+  if (u > reach) u = target > AT.screen + 1.17 ? target : reach;
   rate += (Math.abs(u - before) / Math.max(dt, 0.001) - rate) * 0.18;
   // keep it smooth: draw fewer pixels on slower machines
   if (gap < 600) { // a longer pause is a sleeping tab, not a slow frame
@@ -210,7 +227,7 @@ function loop(now) {
   const drawn = lettersReady && movie.frame(u, now / 1000, { loupe: glass(now, dt), speed: rate, land: landing() });
   if (drawn && !root.classList.contains("drawn")) root.classList.add("drawn");
   overlays(now);
-  if (sound) sound.update(u, rate, inView && u < 9.99);
+  if (sound) sound.update(u, rate, inView && u < LENGTH - 0.01);
   requestAnimationFrame(loop);
 }
 function landing() { if (edge) return edge; const b = $("total").getBoundingClientRect(), s = stage.getBoundingClientRect(); return [Math.round((b.left - s.left + b.width * 0.5) * page.d), Math.round((b.top - s.top + b.height * 0.42) * page.d)]; }
@@ -219,7 +236,7 @@ function wake() { const on = inView && !document.hidden && !calm && movie; if (o
 
 /* play: the page scrolls itself, at a pace that lingers where there is most to see */
 let playY = 0;
-const playPace = (v) => (v < 1.1 ? 1.5 : v < 1.8 ? 0.72 : v > 9.3 ? 1.1 : 1);
+const playPace = (v) => (v < 1.1 ? 1.5 : v < 1.8 ? 0.72 : v > AT.glass + 0.1 && v < AT.tunnel - 0.2 ? 0.75 : v > AT.screen + 0.75 ? 1.1 : 1);
 function play(on) {
   if (on && target >= LENGTH - 0.05) { scrollTo({ top: scrollFor(0), behavior: "instant" }); u = target = 0; }
   playing = on; playY = scrollY; $("play").textContent = on ? "Pause" : "Play the trip";
@@ -237,11 +254,15 @@ function settle(mode) {
 }
 
 // Even the smallest picture is too slow here: show the stills, and keep the reader where they were.
+function dropFilm() { // the graphics driver lost the film, or refused one of its scenes
+  if (!movie) return;
+  awake = false; play(false); movie = null; keepPlace(() => { unfilm(); settle("plain"); fill(); });
+}
 async function giveUp() {
   awake = false; calm = true; play(false); if (sound) sound.update(u, 0, false);
   await keepPlace(async () => { unfilm(); await storyboard(); });
 }
-// The film takes eleven screens; without it the page is shorter. Whoever was reading further down stays there.
+// The film takes many screens; without it the page is shorter. Whoever was reading further down stays there.
 async function keepPlace(change) {
   const inFilm = scrollY < top0() + span() + 2, below = scrollY - film.offsetHeight;
   await change();
@@ -259,11 +280,10 @@ async function storyboard() {
   page = { w: stage.clientWidth, h: stage.clientHeight, d: 1 }; letters($("name"), "name");
   while (!movie.ready() && !movie.gl.isContextLost()) await new Promise((r) => setTimeout(r, 60));
   movie.resize(w * d, h * d, page.w, page.h);
-  const at = [1.52, 2.62, 4.55, 5.2, 5.86, 7.22, 8.45, 9.0];
-  $("story").replaceChildren(...at.map((v, i) => {
+  $("story").replaceChildren(...CAPTIONS.map(([, , words, v]) => {
     const cv = el("canvas", { width: movie.size[0], height: movie.size[1] }); cv.setAttribute("aria-hidden", "true");
     movie.frame(v, 3, { scrim: 0, land: [page.w / 2, page.h / 2] }); cv.getContext("2d").drawImage(canvas, 0, 0);
-    const c = CAPTIONS[i], [head, line] = c[2]((c[0] + c[1]) / 2);
+    const [head, line] = words(v);
     return el("figure", {}, cv, el("figcaption", {}, el("b", { textContent: head }), el("span", { textContent: line })));
   }));
   $("steps").replaceChildren();
@@ -289,7 +309,7 @@ const painted = () => new Promise((done) => {
   if (performance.getEntriesByName("first-contentful-paint").length) return done();
   try { new PerformanceObserver((l) => l.getEntriesByName("first-contentful-paint").length && done()).observe({ type: "paint", buffered: true }); } catch (e) { requestAnimationFrame(() => setTimeout(done, 0)); }
 });
-function setGoal() { if (movie) movie.setGoal(trip.place ? trip.place.la : null, trip.place ? trip.place.lo : null); }
+function setGoal() { if (movie) movie.setGoal(trip.place ? trip.place.la : null, trip.place ? trip.place.lo : null, home()); }
 
 async function start() {
   const COLORS = ["var(--red)", "var(--green)", "var(--blue)"];
@@ -298,7 +318,7 @@ async function start() {
   // Lay the page out as it will be, let it appear, and only then start the film: starting it is the slow part.
   const hopeful = "WebGL2RenderingContext" in window && !calm;
   if (hopeful) {
-    root.classList.add("live"); stage.classList.add("light"); buildLine();
+    root.style.setProperty("--len", LENGTH); root.classList.add("live"); stage.classList.add("light"); buildLine();
     if (location.hash.length > 1) { const n = document.getElementById(location.hash.slice(1)); if (n && n !== film) n.scrollIntoView({ behavior: "instant" }); }
   }
   await painted();
@@ -322,7 +342,7 @@ async function start() {
     addEventListener("keydown", (e) => { if (playing && ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " ", "Escape"].includes(e.key) && e.target !== $("play")) { if (e.key === " ") e.preventDefault(); play(false); } });
     $("play").onclick = () => play(!playing); $("rewatch").onclick = () => { scrollTo({ top: scrollFor(0), behavior: "instant" }); u = target = 0; play(true); };
     $("sound").onclick = async () => { try { if (!sound) sound = createSound(); const on = await sound.toggle(); $("sound").textContent = on ? "Sound: on" : "Sound: off"; $("sound").setAttribute("aria-pressed", String(on)); } catch (e) { $("sound").hidden = true; } };
-    canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); awake = false; play(false); movie = null; keepPlace(() => { unfilm(); settle("plain"); fill(); }); });
+    canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); dropFilm(); });
     wake();
     if (document.fonts) { document.fonts.ready.then(relay); document.fonts.addEventListener("loadingdone", relay); }
     // the other scenes compile in the background, after the first screen is up
@@ -334,14 +354,14 @@ async function start() {
   if (document.readyState !== "complete") await new Promise((r) => addEventListener("load", () => setTimeout(r, 0), { once: true }));
   readTimings(); fill(); setGoal(); relay_(); if (!movie) fitTotal();
   $("sel").replaceChildren(...[...cities].sort((a, b) => a.city.localeCompare(b.city)).map((c) => el("option", { value: c.code, textContent: `${c.city}, ${nation(c.cc)}`, selected: c.code === trip.code })));
-  $("sel").onchange = (e) => { goTo(e.target.value); fill(); setGoal(); if (root.classList.contains("live")) go(4.9); else if (calm && movie) storyboard(); };
+  $("sel").onchange = (e) => { goTo(e.target.value); fill(); setGoal(); if (root.classList.contains("live")) go(g + 0.3); else if (calm && movie) storyboard(); };
   if (movie && calm) { movie.setCities(cities); setGoal(); movie.warm(); await wanted; await storyboard(); }
 }
 function relay_() { if (root.classList.contains("live")) relay(); }
 
 // For looking at the page's states by hand, for example: trace.pretend("NRT", 48, { cache: "MISS", origin: 120 })
 window.trace = {
-  state: () => ({ ...trip, u, scale }),
+  state: () => ({ ...trip, u, scale, reach: movie && movie.reach() }),
   go: (v) => { go(v); u = target = v; },
   pretend(code, rtt, x = {}) { Object.assign(trip, { sample: false, rtt, kex: x.kex || null, network: x.network || null, rate: x.rate || null, edge: x.edge ?? null, origin: x.origin ?? null, cache: x.cache ? cacheFrom(x.cache, x.age ?? null, x.src || "load", 0) : null }, x.trip || {}); goTo(code); fill(); setGoal(); relay_(); },
 };

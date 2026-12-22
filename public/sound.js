@@ -1,7 +1,7 @@
 // Sound, off until asked for. Each colour is a note: the request travels on the root, the server
 // adds the third, the way back adds the fifth, and white is the whole chord.
 
-import { seg, smooth } from "./film.js";
+import { AT, seg, smooth } from "./film.js";
 
 const ROOT = 73.42; // D
 const NOTES = [[1, 2, 3.002], [2.52, 5.04, 7.56], [3, 6.004, 8.99]]; // red, green, blue
@@ -37,7 +37,7 @@ export function createSound() {
     }
   }
   // moments that ring as the film passes them, either way
-  const bells = [[3.5, 4, 0.10], [5.55, 5.04, 0.12], [7.06, 5.04, 0.10], [7.64, 6, 0.10], [8.72, 8, 0.10], [9.7, 8, 0.12]];
+  const bells = [[AT.room, 4, 0.10], [AT.glass, 6, 0.08], [AT.globe + 1.56, 5.04, 0.12], [AT.hall + 0.82, 5.04, 0.10], [AT.back, 6, 0.10], [AT.screen + 0.17, 8, 0.10], [AT.screen + 1.15, 8, 0.12]];
 
   let on = false, last = 0;
   return {
@@ -46,12 +46,12 @@ export function createSound() {
     update(u, speed, visible) {
       if (!on) { last = u; return; }
       const t = ac.currentTime, v = visible ? 1 : 0, set = (p, x, k = 0.12) => p.setTargetAtTime(x, t, k);
-      const inside = smooth(seg(u, 0.5, 1.6)) * v, white = smooth(seg(u, 9, 9.6));
+      const inside = smooth(seg(u, 0.5, 1.6)) * v, white = smooth(seg(u, AT.screen + 0.45, AT.screen + 1.05));
       set(voices[0].gain, inside * (0.75 + 0.25 * white));
-      set(voices[1].gain, inside * smooth(seg(u, 6.1, 6.6)) * (0.35 + 0.4 * Math.max(1 - Math.abs(u - 7) / 0.8, white, 0)));
-      set(voices[2].gain, inside * smooth(seg(u, 7.4, 7.8)) * 0.6);
-      set(low.frequency, 260 + 1500 * Math.min(1, speed) + 1900 * white + 500 * smooth(seg(u, 7.5, 8.5)), 0.2);
-      set(wind.gain, inside * Math.min(0.32, speed * 0.26 + 0.05 * smooth(seg(u, 6.3, 6.6)) * (1 - smooth(seg(u, 7.5, 7.7)))), 0.1);
+      set(voices[1].gain, inside * smooth(seg(u, AT.hall - 0.14, AT.hall + 0.36)) * (0.35 + 0.4 * Math.max(1 - Math.abs(u - AT.hall - 0.76) / 0.8, white, 0)));
+      set(voices[2].gain, inside * smooth(seg(u, AT.back - 0.24, AT.back + 0.16)) * 0.6);
+      set(low.frequency, 260 + 1500 * Math.min(1, speed) + 1900 * white + 500 * smooth(seg(u, AT.back, AT.screen)), 0.2);
+      set(wind.gain, inside * Math.min(0.32, speed * 0.26 + 0.05 * smooth(seg(u, AT.hall, AT.hall + 0.3)) * (1 - smooth(seg(u, AT.back - 0.14, AT.back + 0.06)))), 0.1);
       set(band.frequency, 260 + 1500 * Math.min(1.5, speed), 0.12);
       for (const [at, k, l] of bells) if ((last < at) !== (u < at) && Math.abs(u - last) < 0.5) strike(k, l);
       last = u;
