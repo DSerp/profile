@@ -95,7 +95,6 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .legs b{font-weight:600;font-variant-numeric:tabular-nums}
 .legs :is(li,div i):nth-child(1){--c:var(--red)}.legs :is(li,div i):nth-child(2){--c:var(--green)}.legs :is(li,div i):nth-child(3){--c:var(--blue)}.legs :is(li,div i):nth-child(4){--c:var(--amber)}
 @media(max-width:860px){.legs ul{display:grid;grid-template-columns:repeat(2,auto);justify-content:start;gap:4px clamp(12px,6vw,28px)}}
-@media(max-height:600px){.foot{row-gap:14px}.legs{gap:8px}}
 @media(max-height:560px) and (orientation:landscape){.legs{grid-template-columns:minmax(0,1fr) auto;gap:18px;align-items:center}.legs ul{display:flex;gap:14px}}
 .foot .take{justify-self:end;max-width:25em;display:grid;gap:14px}
 .acts{display:flex;flex-wrap:wrap;align-items:center;gap:6px 24px}
@@ -335,11 +334,12 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
 }
 /* the narrowest phones have room for one: Work is in the menu there too */
 @media(max-width:359px){.acts .quiet{display:none}}
+@media(max-width:359px) and (orientation:portrait){.foot,.foot .take{row-gap:10px}.legs{gap:6px;font-size:.8125rem}.legs ul{gap:2px 14px}}
 /* short and wide, like a phone on its side: the name on one line, and the words below it side by side. The name gets the height the rest leaves */
 @media(max-height:560px) and (orientation:landscape){
   :root{--m:max(clamp(16px,2.2vw,36px),env(safe-area-inset-left),env(safe-area-inset-right))} /* clear of the camera cutout */
   .top{padding-block:calc(4px + env(safe-area-inset-top)) 4px}
-  .name{font-size:min(calc((100vw - 2*var(--m))/5.5),calc(100svh - 228px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));padding-bottom:.17em}
+  .name{font-size:min(calc((100vw - 2*var(--m))/5.5),calc(100svh - 237px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));padding-bottom:.17em}
   .name span{display:inline-block}
   .foot{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}
   .foot .lead{font-size:1.125rem}
