@@ -131,9 +131,12 @@ void main(){
   O=vec4(col,1.)*A;
 }`;
 
-/* A processor die from just above it. */
+/* A processor die from just above it. From the bottom up: the silicon and its circuits, the bus the request runs on,
+   two layers of wide metal straps that cross over it, and solder bumps. The metal has thickness: a ray meets the top of a bar or its side. */
 const CHIP = HEAD + `
 uniform vec3 C;uniform vec3 V;uniform float Q,E;
+const vec3 KEY=vec3(-.338,.725,.600),RED=vec3(1.,.13,.04);
+const float P=.62;                                   // from one group of straps to the next
 float lane(float y){float i=floor(y/3.),f=y/3.-i;return mix((hash(vec2(i,3.))-.5)*1.6,(hash(vec2(i+1.,3.))-.5)*1.6,sat((f-.5)/.35));}
 float fade(float w){return sat(1.6-w*2.4);}
 void kd(vec2 p,out vec4 b,out float id){
@@ -146,41 +149,73 @@ void kd(vec2 p,out vec4 b,out float id){
     if(i>2&&id<.22)break;
   }
 }
-// one patch of silicon: returns light reflected, before the pulses' own light
-vec3 die(vec2 p,float fp,vec3 rd,vec3 li,out float body){
+// The lamps over it: a long soft one ahead, a cool one behind, and the dim room. soft: how rough the metal is
+vec3 lamps(vec3 d,float soft){
+  float w=.10+soft,k=dot(d,KEY);vec3 c=vec3(1.,.95,.88)*smoothstep(.965-w*.5,1.,k)*1.6;
+  c+=vec3(1.,.86,.72)*smoothstep(w+.05,0.,abs(d.z-.30-.10*d.x))*smoothstep(-.1,.7,d.y)*(.10+.42*pow(sat(.5+.5*sin(d.x*4.2+1.)),3.));             // a strip along the horizon ahead
+  c+=vec3(.42,.60,1.)*smoothstep(w+.10,0.,abs(d.z-.45))*smoothstep(.1,.9,-d.y)*.8;
+  return c+vec3(.040,.044,.060)*(.5+.8*sat(d.z));
+}
+// thin wires on tracks w apart, each cut into lengths. x: across them, y: along them. Returns how bright, 0 to 1
+float tracks(vec2 q,float w,float len,float k,float fp){
+  float i=floor(q.x/w),s=q.y/len+hash(vec2(i,k))*9.,j=floor(s),on=step(.42,hash(vec2(i+k*31.,j))),f=abs(fract(q.x/w)-.5);
+  return mix(.20,on*smoothstep(.34,.24,f)*step(.04,fract(s)),fade(fp/w*1.3));
+}
+// one patch of silicon: returns light reflected, before the pulses' own light. body: how much metal is there to catch it
+vec3 die(vec2 p,float fp,vec3 rd,out float body){
   vec4 b;float id;kd(p,b,id);
-  vec2 l=p-b.xy,z=b.zw-b.xy,e=min(l,z-l);float ed=min(e.x,e.y),ty=fract(id*91.7),m,g=1.;vec2 gd;float pitch;
-  if(ty<.40){                                     // memory: banks of identical cells
-    vec2 bz=vec2(.13,.085),bk=l/bz,bf=abs(fract(bk)-.5);
-    g=mix(1.,smoothstep(.5,.47,bf.x)*smoothstep(.5,.455,bf.y),.72);
+  vec2 l=p-b.xy,z=b.zw-b.xy,e=min(l,z-l);float ed=min(e.x,e.y),ty=fract(id*91.7),m,g=1.,wire=0.;vec2 gd;float pitch;
+  if(ty<.40){                                     // memory: banks of identical cells, with a bright strip of amplifiers under each row of banks
+    vec2 bz=vec2(.13,.085),bk=l/bz,bi=floor(bk),bf=fract(bk)-.5;
+    g=mix(1.,smoothstep(.5,.47,abs(bf.x))*smoothstep(.5,.455,abs(bf.y)),.80*fade(fp*6.));
     vec2 q=p*vec2(210.,130.);
     m=mix(.5,.5+.5*cos(q.x*TAU)*cos(q.y*TAU),fade(fp*210.));
-    m*=.75+.5*hash(floor(bk)+id*99.);
-    gd=vec2(1.,.15);pitch=2.4;
-  }else if(ty<.86){                               // logic: rows of cells, all different
+    m*=.70+.45*hash(bi+id*99.);m*=1.-.30*fade(fp*60.)*smoothstep(.30,.42,abs(fract(l.x*62.)-.5));
+    float amp=smoothstep(-.345,-.355,bf.y);m=mix(m,.55+.9*step(.4,hash(floor(vec2(p.x*150.,bi.y*3.+bf.y*24.)))),amp*fade(fp*60.));
+    wire=amp*.35+smoothstep(.030,.015,abs(bf.x))*.3*fade(fp*30.);
+    gd=vec2(1.,.15);pitch=2.0;
+  }else if(ty<.86){                               // logic: rows of cells, all different, and the wires that join them
     float fr=120.,row=floor(p.y*fr),rh=hash(vec2(row,5.)),x=p.x*(60.+90.*rh)+rh*31.;
     float s=hash(vec2(floor(x),row)),s2=hash(vec2(floor(x*3.7),row+.5)),ln=.45+.55*smoothstep(.5,.25,abs(fract(p.y*fr)-.5));
     float fine=hash(vec2(floor(p.x*520.),floor(p.y*fr*3.)));
     m=mix(.42,ln*(.12+1.05*s*s+.35*s2*step(.6,s2)),fade(fp*fr*.8))*mix(1.,.6+.8*fine,fade(fp*400.));
     // placed cells crowd together and thin out, like towns seen from the air
-    float crowd=fbm(p*6.+id*40.),route=smoothstep(.5,.0,abs(fract(p.x*14.+id*9.)-.5)*5.)*.35;
-    m*=.25+1.7*smoothstep(.28,.72,crowd);m+=route*fade(fp*30.)*.35;
-    gd=vec2(.2,1.);pitch=1.7;
-  }else{                                          // wide analog devices
-    vec2 q=p*vec2(18.,18.);float c2=fract(id*7.)>.5?q.x:q.y;
-    m=mix(.5,smoothstep(.5,.32,abs(fract(c2)-.5)),fade(fp*18.))*(.8+.3*vn(p*40.));
-    gd=vec2(.7,.7);pitch=1.1;
+    float crowd=smoothstep(.28,.72,fbm(p*6.+id*40.));m*=.25+1.5*crowd;
+    wire=max(tracks(p.xy,.0105,.16,id*9.,fp),tracks(p.yx+3.,.0135,.21,id*7.+2.,fp)*.8)*(.18+.65*crowd);
+    gd=vec2(.2,1.);pitch=1.5;
+  }else{                                          // wide analog devices: combs of fingers between two rails
+    vec2 q=p*18.;float c2=fract(id*7.)>.5?q.x:q.y,along1=fract(id*7.)>.5?q.y:q.x,f=abs(fract(c2)-.5);
+    m=mix(.5,smoothstep(.40,.34,f),fade(fp*18.))*(.8+.3*vn(p*40.));wire=smoothstep(.12,.09,f)*fade(fp*36.)*(.5+.5*step(.3,fract(along1*1.5)));
+    gd=vec2(.7,.7);pitch=1.0;
   }
-  float street=smoothstep(.004,.012+fp,ed);
-  vec3 h=li-rd;                                   // gratings this fine split light into colours
-  float ph=dot(h.xy,gd)*pitch+id*1.7;
-  vec3 ir=rainbow(ph);ir=mix(vec3(dot(ir,vec3(.33))),ir,.72);
-  float lobe=pow(sat(1.-abs(dot(normalize(h),vec3(0,0,-1.))-1.)*2.2),2.);
-  body=m*g*street;
-  vec3 metal=mix(vec3(.55,.60,.70),vec3(.85,.62,.42),step(.62,fract(id*3.3)));
-  return (metal*.14+ir*(.20+.95*lobe))*body*(.40+1.0*fract(id*53.))+vec3(.012,.014,.02)*street;
+  float road=smoothstep(.004,.010+fp,ed),ring=smoothstep(.0035+fp,.0015,abs(ed-.017))*fade(fp*50.);   // every block has a guard ring
+  vec3 h=KEY-rd;                                  // gratings this fine split light into colours, which drift across the die
+  float ph=dot(h.xy,gd)*pitch+id*.75+p.y*.05;
+  vec3 ir=rainbow(ph);ir=mix(vec3(dot(ir,vec3(.33))),ir,.62);
+  float lobe=pow(sat(1.-abs(dot(normalize(h),vec3(0,0,1.))-.92)*2.2),2.);
+  body=(m*g+wire)*road;
+  vec3 metal=mix(vec3(.52,.58,.70),vec3(.85,.62,.42),step(.62,fract(id*3.3)));
+  vec3 c=(metal*.12+ir*(.20+.75*lobe))*m*g*(.45+.75*fract(id*53.));
+  c=mix(c,vec3(.98,.70,.46)*(.10+.60*lobe),sat(wire)*.75);
+  return (c+vec3(.95,.72,.50)*ring*(.07+.30*lobe))*road+vec3(.010,.012,.018);
 }
-float strap(float x,float w,float fp){float d=abs(fract(x)-.5);return smoothstep(w+fp,w-fp,d);}
+// Bars in groups of three, the middle one wider. x0 is where the ray meets the layer's top and x1 its underside; a: a pixel.
+// Returns how much of the pixel is top and how much is side, how far down that side, and the place across the bar's top (-1 to 1).
+vec4 bars(float x0,float x1,float a){
+  float x=(fract(x0/P)-.5)*P,k=abs(x),d=k<.028?x/.0124:(k-.0465)*sign(x)/.0062,w=k<.028?.0124:.0062;
+  float top=mix(sat((1.-abs(d))*w/a+.5)*min(1.,2.*w/a),.08,smoothstep(.03,.12,a));
+  float go=abs(x1-x0),s=sign(x1-x0)*x,n=s<-.0527?-.0527-s:s<-.0124?-.0124-s:s<.0403?.0403-s:P-.0527-s;
+  return vec4(top,sat((go-n)/a+.5)*(1.-smoothstep(.03,.12,a)),sat(n/max(go,1e-5)),clamp(d,-1.,1.));
+}
+float shade1(float x,float a){x=(fract(x/P)-.5)*P;return smoothstep(.060+a,.050-a,abs(x))*(.55+.45*smoothstep(.020-a,.030+a,abs(abs(x)-.026)));}  // the shadow of a group
+// light from the request: its head, and the glowing trace behind it
+vec3 pulse(vec3 p,vec3 n,vec3 pl){
+  vec3 l=pl-p;float d=dot(l,l),be=Q-p.y;vec3 c=RED*.085*(sat(dot(n,l)/sqrt(d))+.10)/(.018+d);
+  vec2 w=vec2(lane(p.y)-p.x,.03-p.z);float e=dot(w,w);return c+RED*(be>0.?exp(-be*.55):exp(be*26.))*.0085*(sat(dot(n.xz,w)/sqrt(e+1e-5))+.12)/(.006+e);
+}
+vec3 metal(vec3 p,vec3 n,vec3 rd,vec3 tint,float soft,vec3 pl){
+  vec3 r=reflect(rd,n);float fr=pow(1.-sat(-dot(rd,n)),5.);return mix(tint,vec3(1.),fr*.6)*lamps(r,soft)*E*step(-.2,r.z)*.62+(tint*.8+.1)*pulse(p,n,pl);
+}
 void main(){
   vec2 uv=(vUv-.5)*R/R.y;uv=rot(V.z)*uv;
   vec3 rd=normalize(vec3(uv.x,1.35,uv.y));
@@ -188,55 +223,61 @@ void main(){
   float cy=cos(V.x),sy=sin(V.x);rd.xy=vec2(rd.x*cy+rd.y*sy,rd.y*cy-rd.x*sy);
   vec3 col=vec3(0.);float far=0.;
   if(rd.z<-.012){
-    vec3 li=normalize(vec3(-.35,.75,.62));
-    float t0=C.z/-rd.z;vec2 p=C.xy+rd.xy*t0;
-    float fp=max(length(dFdx(p)),length(dFdy(p)));
-    float body;
-    // upper metal casts a soft shadow on the die
-    vec2 sh=p+li.xy/li.z*.045;
-    float shade=1.-.55*max(strap(sh.y/.62,.07,fp+.05),strap(sh.x/.62+.5,.07,fp+.05));
+    float iz=-1./rd.z,t0=C.z*iz;vec2 p=C.xy+rd.xy*t0,so=KEY.xy/KEY.z;
+    vec2 px=vec2(length(vec2(dFdx(p.x),dFdy(p.x))),length(vec2(dFdx(p.y),dFdy(p.y))));float fp=max(px.x,px.y),body;px=max(px,vec2(1e-4));
     vec3 pl=vec3(lane(Q),Q,.05);float pd=length(vec3(p,0.)-pl);
-    vec3 base=die(p,fp,rd,li,body)*shade*E;
-    vec3 red=vec3(1.,.13,.04);
-    float glow=.10/(.03+pd*pd);
-    col=base*(.75+.25*vn(p*1.3+4.))+red*glow*(body*.55+.02);
-    // the bus: nine traces, the request runs on the middle one
-    float slope=(lane(p.y+.02)-lane(p.y-.02))/.04,nrm=inversesqrt(1.+slope*slope);
-    float bx=(p.x-lane(p.y))*nrm/.040,bi=clamp(floor(bx+.5),-7.,7.),bd=abs(bx-bi)*.040;
-    float wire=smoothstep(.0078+fp,.0066-fp*.3,bd);
-    float bed=smoothstep(.312+fp,.302-fp,abs(bx)*.040);
-    col=mix(col,col*.22,bed*.85);
-    vec3 cu=vec3(.95,.52,.30)*(.10+.55*pow(sat(1.-abs(rd.x*nrm+li.x*.6)),6.))*E*(.7+.5*vn(p*vec2(30.,3.)));
-    col=mix(col,cu+red*glow*.30,wire);
-    float sp2=hash(vec2(bi,9.)),ph=fract(p.y*.22-T*(.35+.5*sp2)-sp2*7.);
-    float tail=pow(ph,18.)*step(.5,abs(bi))*step(.35,sp2);
-    col+=red*tail*smoothstep(.018+fp,0.,bd)*2.0*E;
-    // the request itself, and the light it leaves in its trace
-    float hd=abs(bx)*.040,beh=Q-p.y;
-    float tr=beh>0.?exp(-beh*.55):exp(beh*26.);
-    col+=red*tr*(smoothstep(.012+fp,0.,hd)*5.+.045/(.010+hd*hd*60.)*.10);
-    // two layers of upper metal, higher up, so they slide against the die
-    for(int i=0;i<2;i++){
-      float hz=i==0?.045:.085;float t1=(C.z-hz)/-rd.z;if(t1<0.)continue;
-      vec2 q=C.xy+rd.xy*t1;float w=(i==0?q.y:q.x+.31)/.62,a=max(strap(w,.020,fp/.62),max(strap(w+.075,.010,fp/.62),strap(w-.075,.010,fp/.62)));
-      float br=.55+.7*vn(q*(i==0?vec2(3.,60.):vec2(60.,3.)));
-      float gl=pow(sat(1.-abs((i==0?rd.y:rd.x)+(i==0?.62:.1))),5.);
-      float qd=length(vec3(q,hz)-pl);
-      vec3 mt=vec3(.80,.72,.66)*(.045+.42*gl)*br*E+red*(.05/(.02+qd*qd))*.6;
-      col=mix(col,mt,a*.93);
+    #define AT(h) (C.xy+rd.xy*max(0.,(C.z-(h))*iz))
+    // the silicon, under the shadows of everything above it
+    vec2 s1=p+so*.052,s2=p+so*.095;float sh=(1.-.62*shade1(s1.y,fp+.006))*(1.-.50*shade1(s2.x+.31,fp+.014));
+    float ay=AT(.030).y,slope=(lane(ay+.02)-lane(ay-.02))/.04,nrm=inversesqrt(1.+slope*slope);
+    vec2 bs=p+so*.020;float under=abs(bs.x-lane(bs.y))*nrm,bw=under/.040;sh*=1.-smoothstep(.310+fp,.285-fp,under)*mix(.35,.60*smoothstep(.40,.24,abs(fract(bw+.5)-.5)),fade(fp*25.));
+    col=die(p,fp,rd,body)*sh*E;
+    col=col*(.75+.25*vn(p*1.3+4.))+RED*.10/(.03+pd*pd)*(body*.55+.02)+RED*body*pulse(vec3(p,0.),vec3(0.,0.,1.),pl).r*.8;
+    // the bus: fifteen copper bars, the request runs in the middle one
+    {vec2 a=AT(.030),b=AT(.010);float x0=(a.x-lane(a.y))*nrm,x1=(b.x-lane(b.y))*nrm,g=length(px*vec2(1.,slope))*nrm*1.4,s=sign(x1-x0),go=abs(x1-x0);
+      float bi=clamp(floor(x0/.04+.5),-7.,7.),d=(x0-bi*.04)/.0100,top=mix(sat((1.-abs(d))*.0100/g+.5),.5*step(abs(x0),.30),smoothstep(.02,.05,g));
+      float q=s*x0,f=q-floor(q/.04+.5)*.04,n=q<-.29?-.29-q:f<-.010?-.010-f:.030-f,bj=floor((q+n+.01)/.04+.5)*s,side=sat((go-n)/g+.5)*step(abs(bj),7.5)*step(q+n,.275)*(1.-smoothstep(.02,.05,g)),v=sat(n/max(go,1e-5));
+      vec3 run=normalize(vec3(slope,1.,0.)),out1=vec3(run.y,-run.x,0.),cu=vec3(.96,.43,.21);
+      float br=(vn(vec2(x0*900.,a.y*7.))-.5)*fade(g*700.),ed=d*d*d*d;
+      vec3 nt=normalize(vec3(0.,0.,1.)+out1*(ed*sign(d)*.8*fade(g*60.)+br*.10)+run*((vn(vec2(a.y*7.,bi*3.))-.5)*.16+(vn(vec2(a.y*60.,x0*300.))-.5)*.08*fade(fp*60.))),ns=normalize(-out1*s+vec3(0.,0.,.25*(1.-v)));
+      vec3 ct=metal(vec3(a,.030),nt,rd,cu,.10,pl),cs=metal(vec3(mix(a,b,v),.03-.02*v),ns,rd,cu*.55,.25,pl)*(1.-.65*v);
+      vec2 u1=a+so*.025,u2=a+so*.068;ct*=(1.-.60*shade1(u1.y,g+.003))*(1.-.45*shade1(u2.x+.31,g+.010));
+      // what runs in each: the request, and other traffic with a soft head and a long tail
+      #define FLOW(k,y,r) {float hd=(k),be=Q-(y),h2=hash(vec2(hd,9.)),ph=fract((y)*.22-T*(.35+.5*h2)-h2*7.);r=abs(hd)<.5?(be>0.?exp(-be*.55):exp(be*26.))*6.5:step(.35,h2)*pow(ph,18.)*smoothstep(1.,.985,ph)*1.7;}
+      float r0,r1;FLOW(bi,a.y,r0)FLOW(bj,b.y,r1)
+      ct=ct*(1.-.8*sat(r0*.3))+(RED+vec3(.0,.10,.03)*sat(r0*.25)*(1.-ed))*r0*(1.-.45*ed);cs+=RED*r1*.55;
+      col=mix(col,cs,side*(1.-top));col=mix(col,ct,top);
+      col+=RED*(Q-p.y>0.?exp(-(Q-p.y)*.55):exp((Q-p.y)*26.))*.045/(.010+x0*x0*60.)*.16;}
+    // two layers of straps, higher up, so they slide against the die
+    for(int i=0;i<2+HOLD;i++){
+      float hi=i==0?.062:.106,lo=i==0?.046:.088;if(C.z<hi+.01)continue;
+      vec2 a=AT(hi),b=AT(lo);bool ns1=i==1;vec4 k=ns1?bars(a.x+.31,b.x+.31,px.x*1.5):bars(a.y,b.y,px.y*1.5);
+      float al=ns1?a.y:a.x,ac=ns1?a.x:a.y,aw=ns1?px.x:px.y,br=(vn(vec2(ac*700.,al*5.))-.5)*fade(aw*550.)+.5*(vn(vec2(ac*240.,al*2.))-.5)*fade(aw*200.),e4=pow(abs(k.w),6.)*sign(k.w)*.9*fade(aw*100.);
+      vec3 ax=ns1?vec3(1.,0.,0.):vec3(0.,1.,0.),nt=normalize(vec3(0.,0.,1.)+ax*(e4+br*.10)+(vec3(1.,1.,0.)-ax)*((vn(vec2(al*9.,ac*4.))-.5)*.16+(vn(vec2(al*70.,ac*160.))-.5)*.10*fade(fp*60.))),ns=normalize(-ax*sign(ns1?rd.x:rd.y)+vec3(0.,0.,.2));
+      vec3 tint=ns1?vec3(.80,.76,.72):vec3(.86,.70,.56);
+      vec3 ct=metal(vec3(a,hi),nt,rd,tint,.12,pl)*(.80+.35*vn(a*9.)),cs=metal(vec3(mix(a,b,k.z),mix(hi,lo,k.z)),ns,rd,tint*.6,.25,pl)*(1.-.6*k.z);
+      if(!ns1)ct*=1.-.55*shade1(a.x+so.x*.036+.31,px.x+.004);
+      vec2 cr=(fract(a/P+vec2(.5,0.))-.5)*P;cr=abs(cr);cr=mix(cr,abs(cr-.0465),step(.028,cr));float via=length(cr);   // where the two layers join, a round plug
+      ct=mix(ct,metal(vec3(a,hi),normalize(vec3(cr*60.*step(.003,via),1.)),rd,vec3(.9,.86,.80),.08,pl)*1.2,smoothstep(.0046+fp,.0040,via)*.7*fade(fp*160.));
+      col=mix(col,cs,k.y*(1.-k.x));col=mix(col,ct,k.x);
     }
-    // solder bumps
-    vec2 g=C.xy+rd.xy*((C.z-.10)/-rd.z);vec2 gi=floor(g/1.24),gf=(g/1.24-gi-.5)*1.24;
-    float br=length(gf);if(br<.15&&hash(gi+70.)>.35&&abs(g.x-lane(g.y))>.5){
-      vec3 n=normalize(vec3(gf/.15,sqrt(max(0.,1.-br*br/.0225))+.05));
-      vec3 rf=reflect(rd,n);float s=pow(sat(dot(rf,li)),28.)*2.2+pow(sat(rf.z),3.)*.10;
-      float dd=length(vec3(g,.12)-pl);vec3 tl=normalize(pl-vec3(g,.12));
-      vec3 bc=vec3(.86,.80,.76)*(s+.02)*E+red*sat(dot(n,tl)+.25)*.30/(.05+dd*dd);
-      col=mix(col,bc,smoothstep(.15,.15-fp*1.5,br));
-    }
+    // solder bumps, each on its pad
+    {float tA=max(0.,(C.z-.262)*iz),tB=(C.z-.100)*iz;vec2 st=sign(rd.xy),c=floor((C.xy+rd.xy*tA)/1.24);
+      for(int i=0;i<4+HOLD;i++){vec2 m=(c+.5)*1.24;
+        if(hash(c+70.)>.35&&abs(m.x-lane(m.y))>.55&&abs(m.x-lane(m.y+.3))>.5&&abs(m.x-lane(m.y-.3))>.5){
+          vec3 o=C-vec3(m,.160);float bb=dot(o,rd),cc=dot(o,o),off=sqrt(max(0.,cc-bb*bb)),t=-bb-sqrt(max(0.,.0100-cc+bb*bb)),aa=max(t0*.0011,1e-4),in0=smoothstep(.1+aa,.1-aa,off)*step(0.,t);
+          vec2 pd2=AT(.112)-m;float pr=length(pd2),pad=smoothstep(.138+fp,.138-fp,pr);
+          if(in0+pad<=0.)col*=1.-.35*smoothstep(.30,.12,length(p+so*.13-m));
+          vec3 cp=metal(vec3(m+pd2,.112),normalize(vec3(pd2/max(pr,1e-4)*smoothstep(.125,.138,pr)*.9,1.)),rd,vec3(.95,.62,.40),.15,pl)*mix(.25,1.,smoothstep(.07,.125,pr));col=mix(col,cp,pad);
+          if(in0>0.){vec3 q=o+rd*t,n=normalize(q),r=reflect(rd,n);n=normalize(n+(vec3(vn(q.xy*90.),vn(q.yz*90.+7.),vn(q.zx*90.+3.))-.5)*.10);
+            vec3 s=metal(q+vec3(m,.16),n,rd,vec3(.90,.88,.86),.06,pl);s+=vec3(.05,.045,.06)*E*sat(-r.z)*(.4+.6*vn((q.xy+r.xy*.2)*24.));   // it mirrors the die it stands on
+            col=mix(col,s*mix(.35,1.,smoothstep(-.06,.02,q.z)),in0);}
+          if(in0+pad>.5)break;}
+        vec2 tn=((c+max(st,0.))*1.24-C.xy)/(rd.xy+1e-6);if(min(tn.x,tn.y)>tB)break;if(tn.x<tn.y)c.x+=st.x;else c.y+=st.y;}}
     far=1.-exp(-max(0.,t0-1.)*.085);
   }else far=1.;
-  col=mix(col,vec3(.030,.012,.018)*E,far);
+  float y=max(rd.z,0.);vec3 air=vec3(.030,.012,.018)+vec3(.060,.022,.020)*exp(-y*14.)+vec3(.010,.010,.020)*smoothstep(0.,.5,y);
+  col=mix(col,air*E,far);
   // the head of the pulse, as light in the air
   vec3 h=vec3(lane(Q),Q,.03)-C;float along=dot(h,rd),off=length(h-rd*along);
   if(along>0.){col+=vec3(1.,.16,.05)*.0016/(.00012+off*off)*.55;col+=vec3(1.,.82,.7)*.00030/(.00004+off*off)*.5;}
