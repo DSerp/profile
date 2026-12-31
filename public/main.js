@@ -68,7 +68,7 @@ const CHAPTERS = [
 
 /* ---------- the parts of the page that show this visit's numbers ---------- */
 function fill() {
-  $("took").textContent = `This page took ${ms(trip.light)} to reach you.` + (root.classList.contains("live") ? " Scroll down to follow its trip in slow motion." : "");
+  $("took").textContent = `This page took ${ms(trip.light)} to reach you.` + (root.classList.contains("live") ? " Play or scroll to follow its trip in slow motion." : "");
   $("trip-h").textContent = `Where your ${ms(trip.light)} went`;
   $("total").firstElementChild.textContent = ms(trip.light);
   $("where").textContent = trip.sample ? `This copy of the page isn't running on Cloudflare, so ${placeName()} stands in for a real data center. The timings are real.` : `${trip.place ? `Cloudflare's data center in ${placeName()}` : up(placeName())} answered, and this page appeared ${ms(trip.light)} after you asked for it.`;
@@ -151,14 +151,15 @@ function findEdge(g, cv, b, box, d) {
 // The browser draws the menu, the sentences, the bar and the button, so the loupe can't see them. This paints a copy of them, each letter
 // where the browser put it. Under the glass the real ones are cut away (see hole), so only the magnified copy shows.
 let screenKey = "";
-const button = () => $("skip"), lit = () => button().matches(":hover");
+const button = () => $("begin"), lit = () => button().matches(":hover");
 function paintInto(g, node, box, d, ox = 0, oy = 0) {
   for (const n of node.querySelectorAll(".legs i")) { const b = n.getBoundingClientRect(); g.fillStyle = getComputedStyle(n).backgroundColor; g.fillRect((b.left - box.left) * d - ox, (b.top - box.top) * d - oy, b.width * d, b.height * d); }
   const r = document.createRange(), walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
   for (let t; (t = walk.nextNode());) {
     const p = t.parentElement; if (!t.data.trim() || !p.getClientRects().length) continue;
-    const cs = getComputedStyle(p), btn = p.closest(".btn"), px = parseFloat(cs.fontSize) * d;
-    if (btn && btn === p) { const b = btn.getBoundingClientRect(); g.fillStyle = lit() ? "#1733f0" : "#0b0b0d"; g.fillRect((b.left - box.left) * d - ox, (b.top - box.top) * d - oy, b.width * d, b.height * d); }
+    const cs = getComputedStyle(p); if (cs.visibility === "hidden") continue;
+    const btn = p.closest(".btn"), px = parseFloat(cs.fontSize) * d;
+    if (btn && btn === p) { const b = btn.getBoundingClientRect(); g.fillStyle = lit() ? "#1733f0" : "#0b0b0d"; g.fillRect((b.left - box.left) * d - ox, (b.top - box.top) * d - oy, b.width * d, b.height * d); triangle(g, btn.querySelector(".tri"), box, d, ox, oy); }
     g.fillStyle = btn ? "#fff" : p.closest(".top") ? "#000" : "#0b0b0d"; g.font = `${cs.fontWeight} ${px}px ${cs.fontFamily}`;
     const m = g.measureText("H"), rise = m.fontBoundingBoxAscent, drop = m.fontBoundingBoxDescent;
     for (let i = 0; i < t.length; i++) {
@@ -168,8 +169,13 @@ function paintInto(g, node, box, d, ox = 0, oy = 0) {
     }
   }
 }
+function triangle(g, node, box, d, ox, oy) { // the play sign, cut the same way as .tri in the styles
+  if (!node) return;
+  const b = node.getBoundingClientRect(), x = (b.left - box.left) * d - ox, y = (b.top - box.top) * d - oy;
+  g.fillStyle = "#fff"; g.beginPath(); g.moveTo(x, y); g.lineTo(x + b.width * d, y + (b.height * d) / 2); g.lineTo(x, y + b.height * d); g.fill();
+}
 function paintScreen() {
-  const atEnd = u > AT.screen + 1, key = [atEnd, page.w, page.h, $("took").textContent, $("total").textContent, $("play").textContent, document.fonts ? document.fonts.status : ""].join("|"), over = lit();
+  const atEnd = u > AT.screen + 1, key = [atEnd, page.w, page.h, $("took").textContent, $("total").textContent, $("play").textContent, $("play").className, document.fonts ? document.fonts.status : ""].join("|"), over = lit();
   if (key === screenKey && over === paintScreen.over) return;
   const box = stage.getBoundingClientRect(), d = page.d, cv = document.createElement("canvas");
   if (key === screenKey) { // only the button changed
@@ -221,6 +227,7 @@ function overlays(now) {
   stage.classList.toggle("light", u < 1.12 || u > AT.screen + 0.69); // on the white page, words show as its negative
   const heroOut = seg(u, 0.12, 0.4), foot = $("foot");
   foot.style.opacity = 1 - heroOut; foot.style.transform = `translateY(${-24 * heroOut}px)`; foot.classList.toggle("away", heroOut >= 1);
+  $("play").classList.toggle("away", !playing && heroOut <= 0); // the first page has a bigger one
   $("name").classList.toggle("away", u > AT.screen + 0.95); // the total takes its place
   const fin = seg(u, AT.screen + 1.07, AT.screen + 1.27); $("end").style.opacity = fin; $("end").classList.toggle("away", fin <= 0);
   // caption
@@ -419,7 +426,10 @@ async function start() {
     stage.addEventListener("touchmove", (e) => { if (loupe.held !== null && e.cancelable) e.preventDefault(); }, { passive: false });
     for (const t of ["wheel", "touchstart"]) addEventListener(t, () => playing && play(false), { passive: true });
     addEventListener("keydown", (e) => { if (playing && ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " ", "Escape"].includes(e.key) && e.target !== $("play")) { if (e.key === " ") e.preventDefault(); play(false); } });
-    $("play").onclick = () => play(!playing); $("rewatch").onclick = () => { scrollTo({ top: scrollFor(0), behavior: "instant" }); u = target = 0; play(true); };
+    $("play").onclick = () => play(!playing);
+    // The big button leaves with the first page, so the keyboard's focus moves on to the small one, which now says Pause.
+    $("begin").onclick = () => { play(true); $("play").classList.remove("away"); if (document.activeElement === $("begin")) $("play").focus({ preventScroll: true }); };
+    $("rewatch").onclick = () => { scrollTo({ top: scrollFor(0), behavior: "instant" }); u = target = 0; play(true); };
     canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); dropFilm(); });
     wake();
     if (document.fonts) { document.fonts.ready.then(relay); document.fonts.addEventListener("loadingdone", relay); }

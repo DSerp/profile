@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Daniel Serpa, senior software engineer</title>
-<meta name="description" content="Daniel Serpa is a senior software engineer in Toronto who builds software you don't have to wait for. Follow this page's trip to your screen in slow motion.">
+<meta name="description" content="Daniel Serpa is a senior software engineer in Toronto. Follow this page's trip to your screen in slow motion.">
 <meta property="og:title" content="Daniel Serpa, senior software engineer">
-<meta property="og:description" content="I build software you don't have to wait for. Follow this page's trip to your screen in slow motion.">
+<meta property="og:description" content="Senior software engineer in Toronto. Follow this page's trip to your screen in slow motion.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Daniel Serpa">
 <meta property="og:url" content="https://serpa.dev/">
@@ -69,7 +69,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .btn{display:inline-flex;align-items:center;min-height:48px;padding:0 22px;background:var(--ink);color:var(--paper);font-weight:600;text-decoration:none;white-space:nowrap;transition:background .18s,transform .14s var(--out)}
 .btn:hover{background:var(--blue)}
 .btn:active{transform:scale(.97)}
-.quiet{display:inline-flex;align-items:center;min-height:48px;font-weight:600}
+.quiet{display:inline-flex;align-items:center;min-height:48px;font-weight:600;text-decoration:none;white-space:nowrap}
+.quiet:hover{text-decoration:underline;text-underline-offset:.25em}
 
 /* ---------- the film ---------- */
 .stage{position:relative;min-height:100svh;overflow:clip;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:var(--paper)}
@@ -97,8 +98,10 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 @media(max-height:600px){.foot{row-gap:14px}.legs{gap:8px}}
 @media(max-height:560px) and (orientation:landscape){.legs{grid-template-columns:minmax(0,1fr) auto;gap:18px;align-items:center}.legs ul{display:flex;gap:14px}}
 .foot .take{justify-self:end;max-width:25em;display:grid;gap:14px}
-.acts{display:flex;flex-wrap:wrap;gap:6px 24px}
-.end,.cap,.clock,.line,.pin,html:not(.live) .needs-film{display:none}
+.acts{display:flex;flex-wrap:wrap;align-items:center;gap:6px 24px}
+#begin{justify-content:center;gap:.6em;min-height:68px;padding:0 30px;font-size:clamp(1.1875rem,1.05rem + .5vw,1.5rem);letter-spacing:-.015em}
+.tri{width:.72em;height:.84em;background:currentColor;clip-path:polygon(0 0,100% 50%,0 100%)}
+.end,.cap,.clock,.line,.pin,html:not(.live) .needs-film,.live .no-film{display:none}
 
 /* --len is the film's length, set by main.js: each unit is a little under a screen of scrolling */
 .live #film{height:calc(100vh + var(--len,15)*78vh);height:calc(100lvh + var(--len,15)*78lvh)}
@@ -307,7 +310,8 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
   .name{font-size:min(calc((100vw - 2*var(--m))/2.74),34svh)}
   .name span{display:block}
   .foot{grid-template-columns:minmax(0,1fr);gap:20px}
-  .foot .take{justify-self:start}
+  .foot .take{justify-self:stretch}
+  #begin{flex:1 0 auto;min-height:60px;padding:0 20px}
   .top nav a:nth-child(n+3){display:none}
   .cap{bottom:calc(150px + var(--bar) + env(safe-area-inset-bottom))}
   .clock{right:auto;left:var(--m);bottom:calc(66px + var(--bar) + env(safe-area-inset-bottom));font-size:3.75rem}
@@ -329,6 +333,8 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
   .knobs{grid-template-columns:repeat(2,minmax(0,1fr))}
   .shots{grid-column:1/-1}
 }
+/* the narrowest phones have room for one: Work is in the menu there too */
+@media(max-width:359px){.acts .quiet{display:none}}
 @media(max-height:560px) and (min-width:861px){.name{font-size:min(calc((100vw - 2*var(--m))/5.5),46svh)}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01s!important;transition-delay:0s!important}}
 </style>
@@ -340,15 +346,19 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
     <canvas id="cv" aria-hidden="true"></canvas>
     <header class="top" id="top">
       <nav aria-label="Sections"><a href="#work">Work</a><a href="#about">About</a><a href="#trip">Your trip</a><a href="#contact">Contact</a></nav>
-      <button class="needs-film" id="play" type="button">Play the trip</button>
+      <button class="needs-film away" id="play" type="button">Play the trip</button>
     </header>
     <h1 class="mono name" id="name"><span>Daniel</span> <span>Serpa</span></h1>
     <div class="foot" id="foot">
       <div class="legs"><div aria-hidden="true"><i></i><i></i><i></i><i></i></div><ul><li><i></i>Connecting <b></b></li><li><i></i>Waiting <b></b></li><li><i></i>Coming back <b></b></li><li><i></i>Drawing <b></b></li></ul></div>
-      <p class="lead">Senior software engineer in Toronto. I build software you don't have to wait for.</p>
+      <p class="lead">Senior software engineer in Toronto.</p>
       <div class="take">
         <p id="took">This page reached you as light, through glass fiber.</p>
-        <div class="acts"><a class="btn" href="#work" id="skip">See my work</a></div>
+        <div class="acts">
+          <button class="btn needs-film" id="begin" type="button"><i class="tri" aria-hidden="true"></i>Play the trip</button>
+          <a class="quiet needs-film" href="#work">Skip to my work</a>
+          <a class="btn no-film" href="#work">See my work</a>
+        </div>
       </div>
     </div>
     <div class="cap" id="cap" aria-hidden="true"><b id="big"></b><p id="sub"></p></div>
