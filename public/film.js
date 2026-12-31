@@ -854,9 +854,11 @@ export function createFilm(canvas) {
     /* 1. into the page */
     if (u < 2.1) {
       const z = seg(u, 0.32, 1.98), e = z ** 1.25, k = Math.exp(Math.log(1 / 260) * e), w = 1 - k ** 0.75;
-      const graze = 1.03 * smooth(seg(u, 0.7, 1.3)) * (1 - smooth(seg(u, 1.70, 1.90)));
+      // It dives at the right edge of the dot, so the lit pixels fill most of the picture, and slips into the dot at the end, where it is dark.
+      // Both moves are shares of the page's width: the edge then stays at the same place in the picture, wherever the letter is on the page.
+      const aside = smooth(seg(u, 0.7, 1.3)), slip = smooth(seg(u, 1.70, 1.90)), far = lerp(PW / 2, dot[0], w), near = dot[0] + dot[2] * 1.03 + PW * (0.138 * (1 - w) - 0.014 * slip);
       const pitch = 1.02 * Math.sin(Math.PI * smooth(seg(u, 0.38, 1.9))) ** 1.2, roll = 0.16 * Math.sin(Math.PI * smooth(z));
-      scene("page", 1 - seg(u, 1.86, 2.0), { tx: { tex: text.name, unit: 0 }, lx: { tex: screen, unit: 1 }, P: [PW, PH], K: [lerp(PW / 2, dot[0] + dot[2] * graze, w), lerp(PH / 2, dot[1] - dot[2] * 0.72 * graze, w), k, pitch], Y: roll, L: loupe, N: [1, 1, 1], X: lerp(0.62, 0.34, seg(u, 1, 1.8)) });
+      scene("page", 1 - seg(u, 1.86, 2.0), { tx: { tex: text.name, unit: 0 }, lx: { tex: screen, unit: 1 }, P: [PW, PH], K: [lerp(far, near, aside), lerp(PH / 2, dot[1] - dot[2] * 0.72 * aside * (1 - slip), w), k, pitch], Y: roll, L: loupe, N: [1, 1, 1], X: lerp(0.62, 0.34, seg(u, 1, 1.8)) });
     }
     /* 2. over the chip */
     if (u > 1.8 && u < 3.62) {
