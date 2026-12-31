@@ -10,7 +10,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Daniel Serpa">
 <meta property="og:url" content="https://serpa.dev/">
-<meta property="og:image" content="https://serpa.dev/preview.jpg">
+<meta property="og:image" content="https://serpa.dev/preview.jpg?v=2">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="An undersea cable cut open in layers, with colored glass fibers at its core, above the name Daniel Serpa.">
@@ -34,6 +34,7 @@
 <link rel="modulepreload" href="places.js">
 <link rel="modulepreload" href="zones.js">
 <link rel="modulepreload" href="demos.js">
+<link rel="modulepreload" href="soiree.js">
 <script>document.documentElement.classList.add("js")</script>
 <style>
 @font-face{font-family:"Stand-in";src:local("Arial"),local("Liberation Sans"),local("Roboto");ascent-override:97%;descent-override:25%;line-gap-override:0%}
@@ -55,7 +56,8 @@ body{margin:0;background:var(--paper);color:var(--ink);font:400 var(--body)/1.5 
 h1,h2,h3,p,dl,dd,ul,ol,figure{margin:0;padding:0}
 ul,ol{list-style:none}
 h2{font-weight:600;font-size:var(--head);line-height:.94;letter-spacing:-.05em;text-wrap:balance}
-h3{font-weight:600;font-size:var(--lead);line-height:1.15;letter-spacing:-.02em}
+h3,.sub{font-weight:600;font-size:var(--lead);line-height:1.15;letter-spacing:-.02em}
+h4{margin:0;font-weight:600;font-size:inherit}
 a{color:inherit;text-decoration-thickness:.07em;text-underline-offset:.18em}
 a:hover{text-decoration-thickness:.16em}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
@@ -174,6 +176,82 @@ a.app:hover img{transform:translate(-1.2%,-1.6%)}
 .side{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:24px clamp(32px,5vw,88px);align-items:end}
 .mt{margin-top:clamp(88px,10vw,150px)}
 
+/* the Soiree demos: photos on black, and the page's three lights for the three scores */
+.demo{margin-top:clamp(72px,8vw,128px)}
+.demo .side{align-items:start}
+.demo fieldset{border:0;margin:0;padding:0}
+.demo label{margin:0}
+.asks{display:flex;flex-wrap:wrap;gap:8px;margin-top:clamp(28px,3vw,44px)!important}
+.ask{position:relative;cursor:pointer}
+.ask input,.pick input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.ask span{display:flex;align-items:center;min-height:44px;padding:0 16px;background:#1b1c20;font-size:var(--small);overflow-wrap:anywhere;transition:background .15s,color .15s}
+.ask:hover span{background:#33353c}
+.ask input:checked+span{background:#fff;color:#000}
+.ask input:focus-visible+span,.pick input:focus-visible+img{outline:3px solid var(--sky);outline-offset:3px}
+.tile{position:absolute;left:0;overflow:hidden;transition:transform .9s var(--out),width .9s var(--out),height .9s var(--out)}
+.tile img{display:block;width:100%;height:100%;object-fit:cover;transition:filter .35s}
+.plot{position:relative;height:clamp(360px,36vw,520px);margin-top:clamp(28px,3vw,44px);touch-action:pan-y}
+.plot::after{content:"";position:absolute;top:0;bottom:0;left:var(--x);width:2px;margin-left:-1px;background:#fff;opacity:0;transition:opacity .4s;pointer-events:none}
+.plot.on::after{opacity:1}
+.plot .tile{bottom:0;width:var(--cell);height:var(--cell);padding:1px}
+.plot .tile:not(.lit) img{filter:grayscale(1) brightness(.5)}
+.plot .tile.held img{filter:none;outline:2px solid #fff;outline-offset:-2px}
+input[type=range]{-webkit-appearance:none;appearance:none;display:block;width:100%;height:44px;margin:0;background:none;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:4px;background:#3a3c44}
+input[type=range]::-moz-range-track{height:4px;background:#3a3c44}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-9px;background:#fff;border:0;border-radius:0}
+input[type=range]::-moz-range-thumb{width:22px;height:22px;background:#fff;border:0;border-radius:0}
+.axis{position:relative;padding-inline:calc(var(--edge) - 11px)}
+#ticks{position:absolute;inset:42px 0 auto;font-size:var(--small);color:var(--soft-black);font-variant-numeric:tabular-nums}
+#ticks span{position:absolute;transform:translateX(-50%)}
+.told{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 32px;margin-top:36px}
+.told output{font-weight:600;font-variant-numeric:tabular-nums}
+.told #say{color:var(--soft-black);font-variant-numeric:tabular-nums;white-space:pre-wrap}
+.found{margin-top:clamp(48px,5vw,72px)}
+.found h4,.place{font-size:var(--lead);letter-spacing:-.02em}
+.results{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:clamp(6px,.8vw,12px);margin-top:16px}
+/* empty results keep their room, so nothing below jumps */
+.results::before{content:"";grid-area:1/1;padding-bottom:calc(125% + 2.2em)}
+.results li{grid-row:1}
+.results img{display:block;width:100%;height:auto;aspect-ratio:4/5;object-fit:cover}
+.results span{display:block;margin-top:8px;font-size:var(--small);line-height:1.3;font-variant-numeric:tabular-nums}
+
+.lab{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:clamp(32px,4vw,64px);margin-top:clamp(28px,3vw,44px)}
+.shot{overflow:hidden;background:#000}
+.shot img{display:block;width:100%;height:auto;aspect-ratio:3/2;object-fit:cover}
+.knobs{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr);gap:12px clamp(20px,2.4vw,36px);align-items:end;margin-top:16px}
+.shots{display:flex;gap:8px}
+.pick{position:relative}
+.pick img{display:block;width:64px;height:64px;object-fit:cover;filter:brightness(.45);transition:filter .15s}
+.pick:hover img,.pick input:checked+img{filter:none}
+.pick input:checked+img{box-shadow:0 4px #000,0 8px #fff}
+.marks{display:grid;gap:clamp(20px,2vw,28px);align-content:space-between}
+#rubrics{display:grid;gap:clamp(20px,2vw,28px)}
+.rubric{display:grid;grid-template-columns:minmax(0,1fr) auto 3.1rem;gap:2px 20px;align-items:end}
+.rubric h4{align-self:end}
+.rubric p{grid-column:1/-1;min-height:2.9em;color:var(--soft-black)}
+.sharpness{--c:var(--red)}.lighting{--c:var(--green)}.moment{--c:var(--sky)}
+.levels{display:flex;gap:4px;height:44px}
+.levels i{width:26px;background:linear-gradient(var(--c),var(--c)) bottom/100% calc(var(--p,0)*100%) no-repeat #1b1c20}
+.rubric output,#quality{font-weight:600;letter-spacing:-.04em;font-variant-numeric:tabular-nums;text-align:right;line-height:1}
+.rubric output{font-size:2rem}
+.yesno{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.yesno dt{font-size:var(--small);color:var(--soft-black)}
+.yesno dd{font-weight:600}
+.sum{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 20px;align-items:center}
+.sum p{grid-column:1/-1;color:var(--soft-black);font-variant-numeric:tabular-nums}
+.bar{display:flex;height:44px;background:#1b1c20}
+.bar b{transition:width .5s var(--out)}
+#sum-sharpness{background:var(--red)}#sum-lighting{background:var(--green)}#sum-moment{background:var(--sky)}
+#quality{font-size:clamp(3rem,2rem + 2.4vw,4.5rem)}
+.place{margin-top:clamp(40px,5vw,72px)!important}
+.rank{--across:28;position:relative;aspect-ratio:28/1;margin-top:16px}
+.rank .tile{top:0;width:calc(100%/var(--across));aspect-ratio:1;padding:1px}
+.rank .tile:not(.lit) img{filter:brightness(.42)}
+.rank .tile.lit{z-index:1;overflow:visible}
+.rank .tile.lit img{outline:3px solid #fff}
+.credit{margin-top:clamp(40px,5vw,72px);color:var(--soft-black)}
+
 .says{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.1em clamp(32px,5vw,88px);margin-top:clamp(32px,4vw,56px)}
 .rec{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(32px,4vw,56px) clamp(24px,2.6vw,40px);margin-top:clamp(56px,7vw,104px)}
 .rec h3{margin-bottom:14px}
@@ -224,6 +302,8 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
   .clock{right:auto;left:var(--m);bottom:calc(66px + var(--bar) + env(safe-area-inset-bottom));font-size:3.75rem}
   .story{grid-template-columns:minmax(0,1fr)}
   .rec{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .lab{grid-template-columns:minmax(0,1fr)}
+  .rank{--across:14;aspect-ratio:7/1}
   .wf li{grid-template-columns:minmax(0,1fr) auto}
   .wf s{grid-column:1/-1;grid-row:2;height:20px}
 }
@@ -231,6 +311,12 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
   .waits{grid-template-columns:minmax(0,1fr)}
   .prs a{flex-basis:calc(100%/7 - 8px);max-width:calc(100%/7 - 6px)}
   .rec{grid-template-columns:minmax(0,1fr)}
+  .results{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .results li:nth-child(n+4){display:none}
+  .asks{flex-wrap:nowrap;overflow-x:auto;margin-inline:calc(-1*var(--m))!important;padding:6px var(--m)!important}
+  .ask{flex:none}
+  .knobs{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .shots{grid-column:1/-1}
 }
 /* the narrowest phones have room for one: Work is in the menu there too */
 @media(max-width:359px){.acts .quiet{display:none}}
@@ -328,9 +414,81 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
     </div>
     <a class="app rise" href="https://soiree.app" aria-label="Soiree, shown with a sample wedding"><img data-ui src="soiree.webp" width="1270" height="760" loading="lazy" alt="A Soiree gallery: photos from a sample wedding, each with the name of the guest who took it."></a>
   </div>
-  <div class="mt">
+</section>
+
+<section class="field ink wrap" id="soiree">
+  <h2 class="rise">Two models look at every&nbsp;photo</h2>
+  <div class="two">
+    <p class="lead rise">When a photo lands in a Soiree, Gemini Embedding 2 turns it into 768 numbers, so guests can search for it in their own words.</p>
+    <p class="lead rise">Gemini Decision 2 answers five questions about it, so the best shots come first and the ones taken inside a pocket come last.</p>
+  </div>
+
+  <div id="soiree-demos" class="needs-js">
+    <div class="demo">
+      <div class="side">
+        <h3 class="rise">Search by describing it</h3>
+        <p class="rise">Your words become 768 numbers too. Each photo below stands at its similarity to them, further right for a closer match. Photos left of the cutoff aren't shown, and the closest matches come first.</p>
+      </div>
+      <fieldset class="asks rise" id="asks"><legend class="sr">Search the wedding for</legend></fieldset>
+      <div class="plot" id="plot" aria-hidden="true"></div>
+      <div class="axis" id="axis">
+        <div id="ticks" aria-hidden="true"></div>
+        <input type="range" id="cutoff" aria-label="Similarity cutoff">
+      </div>
+      <div class="told"><p>Cutoff <output id="cut-at" for="cutoff"></output></p><p id="say" aria-hidden="true">Drag the cutoff, or point at a photo.</p></div>
+      <div class="found">
+        <h4 id="found" aria-live="polite"></h4>
+        <ol class="results" id="results"></ol>
+      </div>
+    </div>
+
+    <div class="demo">
+      <div class="side">
+        <h3 class="rise">Spoil a good shot</h3>
+        <p class="rise">The second model doesn't pick the best photos. It answers narrow questions, with a probability for each level of a rubric, and a few lines of Java turn the answers into one score.</p>
+      </div>
+      <div class="lab">
+        <div class="bench">
+          <div class="shot" id="shot"><img alt="" src="data:,"></div>
+          <div class="knobs">
+            <fieldset class="shots" id="shots"><legend class="sr">Photo</legend></fieldset>
+            <label>Blur<input type="range" id="blur" min="0" value="0" step="1"></label>
+            <label>Darkness<input type="range" id="dark" min="0" value="0" step="1"></label>
+          </div>
+        </div>
+        <div class="marks">
+          <div id="rubrics"></div>
+          <dl class="yesno"><div><dt>Taken by accident?</dt><dd id="junk"></dd></div><div><dt>Sexually explicit?</dt><dd id="explicit"></dd></div></dl>
+          <div class="sum">
+            <div class="bar" aria-hidden="true"><b id="sum-sharpness"></b><b id="sum-lighting"></b><b id="sum-moment"></b></div>
+            <output id="quality" for="blur dark"></output>
+            <p class="small" id="formula"></p>
+          </div>
+        </div>
+      </div>
+      <h4 id="place" class="place" aria-live="polite"></h4>
+      <div class="rank" id="rank" aria-hidden="true"></div>
+    </div>
+    <p class="small credit"><span id="recorded"></span> Photos by <a href="https://unsplash.com/@fotografosamuelcruz">Samuel Cruz</a> on Unsplash.</p>
+  </div>
+
+  <div class="two mt">
+    <div class="stack">
+      <h3 class="rise">1,000 photos ranked in 4.4&nbsp;ms</h3>
+      <p class="rise">The vectors live in PostgreSQL, with pgvector. A search only looks through one event, so I left out the approximate index and compare every photo exactly.</p>
+    </div>
+    <div class="stack">
+      <h3 class="rise">When a model is down, it tries again</h3>
+      <p class="rise">Cloud Storage announces each new photo, and Pub/Sub delivers the news to one endpoint in Spring Boot. It runs both models, and each one's failure leaves the other alone. If either fails, the endpoint answers with an error on purpose. Pub/Sub tries again later, and only the missing half runs.</p>
+      <p class="rise">A photo is held for the host to review only when the model is at least 90% sure it's explicit. Nothing is hidden for being blurry.</p>
+    </div>
+  </div>
+</section>
+
+<section class="part wrap" id="runelite">
+  <div>
     <div class="side">
-      <h3 class="rise">RuneLite, 13 merged pull requests</h3>
+      <h2 class="sub rise">RuneLite, 13 merged pull requests</h2>
       <p class="rise">RuneLite is an open-source client for the game Old School RuneScape. I added autocomplete to its hiscore search, a countdown for the Blast Furnace coffer, and boxes you can collapse in the Loot Tracker. <a href="https://github.com/runelite/runelite/pulls?q=is:pr+is:merged+author:DSerp">See all 13</a></p>
     </div>
     <div class="prs cells" id="prs" aria-hidden="true" style="margin-top:clamp(28px,3vw,44px)"></div>

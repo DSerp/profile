@@ -6,6 +6,7 @@ import { loadCity, segments, ground, route } from "./city.js";
 import { loadCables, wayBetween } from "./cables.js";
 import { trip, measure, readTimings, goTo, cacheFrom, clockAt, ms, ago, speed, placeName, country, postQuantum, askedOrigin, startingPoint, SITE } from "./trip.js";
 import { chase, wait, edges } from "./demos.js";
+import { soiree } from "./soiree.js";
 
 const $ = (id) => document.getElementById(id);
 const root = document.documentElement, stage = $("stage"), film = $("film"), canvas = $("cv");
@@ -393,7 +394,7 @@ async function start() {
   await painted();
   readTimings(); goTo("YYZ"); if (trip.rtt == null) trip.rtt = 12;
   entrances();
-  chase($("pad"), lateBy); wait($("waits"), $("again")); edges();
+  chase($("pad"), lateBy); wait($("waits"), $("again")); soiree(); edges();
 
   try { movie = createFilm(canvas); } catch (e) { movie = null; }
   if (movie && movie.soft) calm = true;
