@@ -25,7 +25,8 @@ from PIL import Image, ImageFilter
 
 OUT = pathlib.Path(__file__).resolve().parent.parent / "public" / "soiree"
 API = "https://generativelanguage.googleapis.com/v1beta/"
-EMBEDDER, DIMENSIONS, CUTOFF = "gemini-embedding-2", 768, 0.34
+EMBEDDER, DIMENSIONS = "gemini-embedding-2", 768
+MIN_SIMILARITY, BELOW_BEST = 0.34, 0.06  # Soiree's gallery-search.min-similarity and gallery-search.below-best
 ASSESSOR, RESOLUTION = "gemini-decision-2", "medium"
 PREVIEW, SMALL, LARGE = 1280, 560, 1280  # longest side, in pixels: what the models see, and the page's two sizes
 
@@ -196,7 +197,7 @@ def main():
     (OUT / "answers.json").write_text(json.dumps({
         "recorded": datetime.date.today().isoformat(),
         "photos": photos,
-        "search": {"model": EMBEDDER, "cutoff": CUTOFF, "queries": [
+        "search": {"model": EMBEDDER, "minSimilarity": MIN_SIMILARITY, "belowBest": BELOW_BEST, "queries": [
             {"text": q, "similarities": against(v)} for q, v in zip(QUERIES, searches)]},
         "scoring": {"model": ASSESSOR, "blur": BLUR, "light": LIGHT, "spoiled": grids,
                     "rubrics": {k: q["criteria"] for k, q in QUESTIONS.items() if q["type"] == "score"}},
