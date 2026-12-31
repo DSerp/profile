@@ -132,7 +132,7 @@ void main(){
 }`;
 
 /* A processor die from just above it. From the bottom up: the silicon and its circuits, the bus the request runs on,
-   two layers of wide metal straps that cross over it, and solder bumps. The metal has thickness: a ray meets the top of a bar or its side. */
+   and two layers of wide metal straps that cross over it. The metal has thickness: a ray meets the top of a bar or its side. */
 const CHIP = HEAD + `
 uniform vec3 C;uniform vec3 V;uniform float Q,E;
 const vec3 KEY=vec3(-.338,.725,.600),RED=vec3(1.,.13,.04);
@@ -261,19 +261,6 @@ void main(){
       ct=mix(ct,metal(vec3(a,hi),normalize(vec3(cr*60.*step(.003,via),1.)),rd,vec3(.9,.86,.80),.08,pl)*1.2,smoothstep(.0046+fp,.0040,via)*.7*fade(fp*160.));
       col=mix(col,cs,k.y*(1.-k.x));col=mix(col,ct,k.x);
     }
-    // solder bumps, each on its pad
-    {float tA=max(0.,(C.z-.262)*iz),tB=(C.z-.100)*iz;vec2 st=sign(rd.xy),c=floor((C.xy+rd.xy*tA)/1.24);
-      for(int i=0;i<4+HOLD;i++){vec2 m=(c+.5)*1.24;
-        if(hash(c+70.)>.35&&abs(m.x-lane(m.y))>.55&&abs(m.x-lane(m.y+.3))>.5&&abs(m.x-lane(m.y-.3))>.5){
-          vec3 o=C-vec3(m,.160);float bb=dot(o,rd),cc=dot(o,o),off=sqrt(max(0.,cc-bb*bb)),t=-bb-sqrt(max(0.,.0100-cc+bb*bb)),aa=max(t0*.0011,1e-4),in0=smoothstep(.1+aa,.1-aa,off)*step(0.,t);
-          vec2 pd2=AT(.112)-m;float pr=length(pd2),pad=smoothstep(.138+fp,.138-fp,pr);
-          if(in0+pad<=0.)col*=1.-.35*smoothstep(.30,.12,length(p+so*.13-m));
-          vec3 cp=metal(vec3(m+pd2,.112),normalize(vec3(pd2/max(pr,1e-4)*smoothstep(.125,.138,pr)*.9,1.)),rd,vec3(.95,.62,.40),.15,pl)*mix(.25,1.,smoothstep(.07,.125,pr));col=mix(col,cp,pad);
-          if(in0>0.){vec3 q=o+rd*t,n=normalize(q),r=reflect(rd,n);n=normalize(n+(vec3(vn(q.xy*90.),vn(q.yz*90.+7.),vn(q.zx*90.+3.))-.5)*.10);
-            vec3 s=metal(q+vec3(m,.16),n,rd,vec3(.90,.88,.86),.06,pl);s+=vec3(.05,.045,.06)*E*sat(-r.z)*(.4+.6*vn((q.xy+r.xy*.2)*24.));   // it mirrors the die it stands on
-            col=mix(col,s*mix(.35,1.,smoothstep(-.06,.02,q.z)),in0);}
-          if(in0+pad>.5)break;}
-        vec2 tn=((c+max(st,0.))*1.24-C.xy)/(rd.xy+1e-6);if(min(tn.x,tn.y)>tB)break;if(tn.x<tn.y)c.x+=st.x;else c.y+=st.y;}}
     far=1.-exp(-max(0.,t0-1.)*.085);
   }else far=1.;
   float y=max(rd.z,0.);vec3 air=vec3(.030,.012,.018)+vec3(.060,.022,.020)*exp(-y*14.)+vec3(.010,.010,.020)*smoothstep(0.,.5,y);
