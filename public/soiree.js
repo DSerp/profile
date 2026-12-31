@@ -24,12 +24,14 @@ export function soiree() {
 const whenSeen = (node, then) => new IntersectionObserver((e, io) => { if (e[0].isIntersecting) { io.disconnect(); then(); } }, { threshold: 0.35 }).observe(node);
 
 /* ---------- search: every photo stands at its similarity to the words, and the cutoff decides which ones show ---------- */
-function search({ photos, search: { cutoff, queries } }) {
+function search({ photos, search: { minSimilarity, belowBest, queries } }) {
   const plot = $("plot"), line = $("cutoff"), all = queries.flatMap((q) => q.similarities);
   const lo = Math.floor((Math.min(...all) - 0.005) * 50) / 50, hi = Math.ceil((Math.max(...all) + 0.005) * 50) / 50;
   const tiles = photos.map((p) => { const n = el("div", { className: "tile" }, pic(p)); plot.append(n); return n; });
   const say = $("say"), hint = say.textContent;
   let query = queries[0], begun = false, W = 0, H = 0, edge = 0, cell = 0, held = null;
+  // Soiree's cutoff, as PhotoEmbeddingRepository.java draws it: a little below the closest match, and never under the least
+  const cutoff = (q) => Math.max(minSimilarity, Math.max(...q.similarities) - belowBest);
   const x = (s) => edge + ((s - lo) / (hi - lo)) * (W - 2 * edge);
 
   // Where each photo goes: across by its similarity, exactly, and up until it's clear of its neighbours.
@@ -63,7 +65,7 @@ function search({ photos, search: { cutoff, queries } }) {
     plot.style.setProperty("--cell", cell + "px");
     tiles.forEach((t, i) => t.classList.toggle("lit", !begun || s[i] >= min));
     plot.style.setProperty("--x", x(min) + "px"); plot.classList.toggle("on", begun);
-    $("cut-at").textContent = min.toFixed(2);
+    $("cut-at").textContent = min.toFixed(3);
     $("found").textContent = shown.length ? `${shown.length} of ${photos.length} photos match` : "No photos match";
     $("results").replaceChildren(...shown.slice(0, 6).map(([v, i], n) => { const li = el("li", {}, pic(photos[i], photos[i].alt), el("span", { textContent: v.toFixed(3) })); li.style.gridColumn = n + 1; return li; }));
   }
@@ -72,10 +74,10 @@ function search({ photos, search: { cutoff, queries } }) {
   plot.addEventListener("pointermove", under); plot.addEventListener("pointerdown", under); plot.addEventListener("pointerleave", () => point(null));
 
   $("asks").append(...queries.map((q, i) => {
-    const box = el("input", { type: "radio", name: "ask", checked: !i, onchange: () => { query = q; begun = true; point(null); draw(); } });
+    const box = el("input", { type: "radio", name: "ask", checked: !i, onchange: () => { query = q; line.value = cutoff(q); begun = true; point(null); draw(); } });
     return el("label", { className: "ask" }, box, el("span", { textContent: q.text }));
   }));
-  Object.assign(line, { min: lo, max: hi, step: 0.01, value: cutoff }); line.oninput = () => { begun = true; draw(); };
+  Object.assign(line, { min: lo, max: hi, step: "any", value: cutoff(query) }); line.oninput = () => { begun = true; draw(); };
   new ResizeObserver(size).observe(plot); size();
   whenSeen(plot, () => setTimeout(() => { if (!begun) { begun = true; draw(); } }, 700));
 }
