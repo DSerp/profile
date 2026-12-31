@@ -93,7 +93,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .legs li{display:flex;gap:.45em;align-items:center;white-space:nowrap}
 .legs li i{width:12px;height:12px}
 .legs b{font-weight:600;font-variant-numeric:tabular-nums}
-.legs :is(li,div i):nth-child(1){--c:var(--red)}.legs :is(li,div i):nth-child(2){--c:var(--green)}.legs :is(li,div i):nth-child(3){--c:var(--blue)}.legs :is(li,div i):nth-child(4){--c:var(--amber)}
+.legs :is(li,.legs>div>i):nth-child(1){--c:var(--red)}.legs :is(li,.legs>div>i):nth-child(2){--c:var(--green)}.legs :is(li,.legs>div>i):nth-child(3){--c:var(--blue)}.legs :is(li,.legs>div>i):nth-child(4){--c:var(--amber)}
 @media(max-width:860px){.legs ul{display:grid;grid-template-columns:repeat(2,auto);justify-content:start;gap:4px clamp(12px,6vw,28px)}}
 @media(max-height:560px) and (orientation:landscape){.legs{grid-template-columns:minmax(0,1fr) auto;gap:18px;align-items:center}.legs ul{display:flex;gap:14px}}
 .foot .take{justify-self:end;max-width:25em;display:grid;gap:14px}
