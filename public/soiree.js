@@ -73,24 +73,25 @@ function island(photos, queries, places, lo, hold) {
   }
   // The light comes over the left shoulder, whether the map lies across the page or down it
   const reach = [0, 1].map((k) => Math.max(...spots.map((s) => Math.abs(s[k]))) + 0.26);
-  const land = new Island(box.querySelector("canvas"), spots, { plot: PLOT, size: reach, sun: tall ? [0.3, 0.62, 0.72] : [-0.72, 0.62, 0.3], cells: reach.map((r) => Math.round(r * (tall ? 290 : 350))) });
+  const land = new Island(box.querySelector("canvas"), spots, { plot: PLOT, size: reach, sun: tall ? [0.3, 0.62, 0.72] : [-0.72, 0.62, 0.3], cells: reach.map((r) => Math.round(r * (tall ? 340 : 420))) });
   land.yaw = tall ? 1.45 : -0.2; land.pitch = tall ? 0.95 : 0.8; land.look = high(0.35);
 
   const draw = (tag, name = "", text = "") => { const n = document.createElementNS("http://www.w3.org/2000/svg", tag); n.setAttribute("class", name); n.textContent = text; svg.append(n); return n; };
   const wires = [0, 1, 2].map(() => draw("line")), marks = photos.map(() => draw("text")), towns = Object.entries(places).map(([name, list]) => ({ name, spot: 0, node: draw("text", "town", name), list: list.map((n) => photos.findIndex((p) => p.name === n)) }));
   const peaks = photos.map((_, i) => high(Math.max(...queries.map((q) => q.similarities[i]))) + PLOT * 1.4);
-  let similar = photos.map(() => floor), sea = floor, level = null, pace = 16, held = null, turned = null, seen = false, middles = [];
+  let similar = photos.map(() => floor), sea = floor, level = null, pace = 16, sharp = 2, held = null, turned = null, seen = false, middles = [];
   const wake = ticker(step);
 
   // The camera keeps every photo in view at the highest any search takes it, however the land is turned
   function look() { turned = land.yaw; land.fit(spots.flatMap(([x, z], i) => [[x, 0, z], [x, peaks[i], z]]), tall ? [28, 26, 28, 30] : [60, 40, 60, 28]); }
   function step(dt) {
     if (turned !== land.yaw) look();
-    pace += (dt - pace) * 0.1; if (pace > 30 && dt < 1e9 && land.sharp > 1) { land.sharp = Math.max(1, land.sharp * 0.75); pace = 16; } // a slow device draws fewer pixels
+    // A slow device draws fewer pixels while things move. Browsers hold some pages to 30 frames a second, and that isn't slow.
+    pace += (dt - pace) * 0.1; if (pace > 42 && dt < 1e9 && sharp > 1) { sharp = Math.max(1, sharp * 0.75); pace = 16; }
     let busy = false; const ease = (from, to, ms, near) => { if (Math.abs(to - from) <= near) return to; busy = true; return from + (to - from) * toward(dt, ms); };
     level = level == null ? high(sea) : ease(level, high(sea), 90, 1e-4);
     similar.forEach((s, i) => { land.level[i] = ease(land.level[i], seen ? high(s) : 0, 170, 2e-4); land.up[i] = ease(land.up[i], +(seen && s >= sea), 130, 0.004); });
-    land.held = held ?? -1; land.draw(level); label(); return busy;
+    land.held = held ?? -1; land.draw(level, Math.min(devicePixelRatio || 1, busy || moved ? sharp : sharp + 1)); label(); return busy; // sharper at rest, as that takes only one frame
   }
   // Words and lines over the picture. A photo's number hides when a nearer photo covers it, and each place's name takes the clearest spot beside its photos.
   function label() {
@@ -119,8 +120,8 @@ function island(photos, queries, places, lo, hold) {
     if (from && (e.buttons || e.pointerType !== "mouse")) { if (!moved && Math.abs(e.clientX - from[0]) > 4) { moved = true; box.setPointerCapture(e.pointerId); } if (moved) { land.yaw = from[1] + (e.clientX - from[0]) * (tall ? 0.009 : 0.006); wake(); } }
     else if (e.pointerType === "mouse") find(e);
   });
-  box.addEventListener("pointerup", (e) => { if (from && !moved) find(e); from = null; });
-  box.addEventListener("pointercancel", () => { if (from && moved) { land.yaw = from[1]; wake(); } from = null; }); // the page took the swipe to scroll
+  box.addEventListener("pointerup", (e) => { if (from && !moved) find(e); from = null; moved = false; wake(); });
+  box.addEventListener("pointercancel", () => { if (from && moved) land.yaw = from[1]; from = null; moved = false; wake(); }); // the page took the swipe to scroll
   box.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") hold(null); });
   box.addEventListener("keydown", (e) => { const by = { ArrowLeft: -0.15, ArrowRight: 0.15 }[e.key]; if (by && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); land.yaw += by; wake(); } });
 
