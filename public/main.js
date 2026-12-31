@@ -5,7 +5,7 @@ import { cities, byCode, nationOf, drawMap } from "./places.js";
 import { loadCity, segments, ground, route } from "./city.js";
 import { loadCables, wayBetween } from "./cables.js";
 import { trip, measure, readTimings, goTo, cacheFrom, clockAt, ms, ago, speed, placeName, country, postQuantum, askedOrigin, startingPoint, SITE } from "./trip.js";
-import { chase, wait, edges } from "./demos.js";
+import { chase, wait, edges, hues } from "./demos.js";
 
 const $ = (id) => document.getElementById(id);
 const root = document.documentElement, stage = $("stage"), film = $("film"), canvas = $("cv");
@@ -143,11 +143,13 @@ function findEdge(g, cv, b, box, d) {
   return best;
 }
 /* ---------- the whole screen, for the loupe ---------- */
-// The browser draws the menu, the sentences and the button, so the loupe can't see them. This paints a copy of them, each letter
+// The browser draws the menu, the sentences, the button and the band of colour, so the loupe can't see them. This paints a copy of them, each letter
 // where the browser put it. Under the glass the real ones are cut away (see hole), so only the magnified copy shows.
 let screenKey = "";
 const button = () => $("skip"), lit = () => button().matches(":hover");
 function paintInto(g, node, box, d, ox = 0, oy = 0) {
+  g.imageSmoothingEnabled = false;
+  for (const c of node.querySelectorAll("canvas")) { const b = c.getBoundingClientRect(); g.drawImage(c, (b.left - box.left) * d - ox, (b.top - box.top) * d - oy, b.width * d, b.height * d); }
   const r = document.createRange(), walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
   for (let t; (t = walk.nextNode());) {
     const p = t.parentElement; if (!t.data.trim() || !p.getClientRects().length) continue;
@@ -237,11 +239,13 @@ function overlays(now) {
 }
 
 function glass(now, dt) {
-  // The loupe rests over the name, drifting, until a pointer takes hold of it.
+  // The loupe drifts over the name and the band of colour below it until a pointer takes hold of it.
   const w = stage.clientWidth, h = stage.clientHeight, d = page.d, atEnd = u > AT.screen + 1.15, box = (atEnd ? $("total") : $("name")).getBoundingClientRect(), s0 = stage.getBoundingClientRect();
   loupe.r = clamp(Math.min(w, h) * 0.16, 60, 150);
   if (now > loupe.until) {
-    const s = now / 1000; loupe.tx = box.left - s0.left + box.width * (atEnd ? 0.42 : 0.5) + Math.min(box.width * 0.36, w * 0.36) * Math.sin(s * 0.33 + (atEnd ? 1 : 0.4)); loupe.ty = box.top - s0.top + box.height * 0.52 + box.height * 0.24 * Math.sin(s * 0.71);
+    const s = now / 1000; loupe.tx = box.left - s0.left + box.width * (atEnd ? 0.42 : 0.5) + Math.min(box.width * 0.36, w * 0.36) * Math.sin(s * 0.33 + (atEnd ? 1 : 0.4));
+    const band = (atEnd ? $("end") : $("foot")).querySelector(".hues").getBoundingClientRect(), high = box.top + box.height * 0.4, low = band.top + band.height * 0.6; // from the letters down to the colour and back
+    loupe.ty = (high + low) / 2 - s0.top + ((low - high) / 2) * Math.sin(s * 0.55);
     if (w <= 860 && !atEnd) loupe.tx = w * (0.55 + 0.28 * Math.sin(s * 0.41));
   }
   if (!loupe.born) { loupe.born = now + 1100; loupe.x = w + loupe.r * 1.3; loupe.y = h * 0.7; } // the name gets a moment to be read first
@@ -374,6 +378,7 @@ async function setGoal() {
 }
 
 async function start() {
+  document.querySelectorAll(".hues").forEach(hues);
   const COLORS = ["var(--red)", "var(--green)", "var(--blue)"];
   $("prs").replaceChildren(...Array.from({ length: 13 }, (_, i) => { const a = el("a"); a.style.cssText = `--c:${COLORS[i % 3]};--n:${i}`; return a; }));
   $("mail").replaceChildren(...[..."daniel@serpa.dev"].map((c) => el("i", { textContent: c })));

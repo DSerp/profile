@@ -80,6 +80,10 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .mono span{display:inline-block}
 .name{position:relative;z-index:2;align-self:center;padding-inline:var(--m);font-size:min(calc((100vw - 2*var(--m))/5.5),70svh);margin-left:-.045em}
 .foot{position:relative;z-index:2;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px var(--m);align-items:end;padding:0 var(--m) calc(clamp(20px,3vw,36px) + env(safe-area-inset-bottom))}
+/* colour for the loupe to look at */
+.hues{grid-column:1/-1;display:block;width:100%;height:clamp(24px,22svh - 100px,112px);image-rendering:pixelated}
+/* a phone on its side has no room between the name and the words, but plenty beside them */
+@media(max-width:860px) and (max-height:480px){.hues{position:absolute;right:var(--m);bottom:calc(24px + var(--bar));width:calc(50% - 2*var(--m));height:80px}}
 .foot .lead{max-width:21em}
 .foot .take{justify-self:end;max-width:25em;display:grid;gap:14px}
 .acts{display:flex;flex-wrap:wrap;gap:6px 24px}
@@ -93,6 +97,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .live .stage{-webkit-user-select:none;user-select:none}
 .live .foot{padding-bottom:calc(clamp(20px,3vw,36px) + var(--bar) + env(safe-area-inset-bottom))}
 .live.drawn .mono{color:transparent}
+/* so the loupe's shadow, which the film draws, falls on these too */
+.live #foot,.live #end{mix-blend-mode:multiply}
 .live .top{color:#fff}
 .light .top,.light .cap,.light .clock{mix-blend-mode:difference}
 .away{visibility:hidden}
@@ -197,7 +203,7 @@ select{font:inherit;font-size:1rem;color:var(--ink);width:min(100%,26rem);height
 .links a,.links button{min-height:44px;display:inline-flex;align-items:center;font-weight:600;text-decoration:underline;text-underline-offset:.22em;text-decoration-thickness:.07em}
 
 /* without a script: no empty boxes, no buttons that do nothing */
-html:not(.js) :is(.pad,#again,#trip,.needs-js,a[href="#trip"]){display:none}
+html:not(.js) :is(.hues,.pad,#again,#trip,.needs-js,a[href="#trip"]){display:none}
 html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
 
 /* entrances: only when the script is running, and only once */
@@ -243,6 +249,7 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
     </header>
     <h1 class="mono name" id="name"><span>Daniel</span> <span>Serpa</span></h1>
     <div class="foot" id="foot">
+      <canvas class="hues" aria-hidden="true"></canvas>
       <p class="lead">Senior software engineer in Toronto. I build software you don't have to wait for.</p>
       <div class="take">
         <p id="took">This page reached you as light, through glass fiber.</p>
@@ -257,6 +264,7 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
       <div class="gap"></div>
       <h2 class="mono" id="total"><span>0 ms</span></h2>
       <div class="foot">
+        <canvas class="hues" aria-hidden="true"></canvas>
         <p class="lead">That's how long it took from your click to this page.</p>
         <div class="take"><p>That was the whole trip. Next, a few things I've built.</p></div>
       </div>

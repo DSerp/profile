@@ -1,4 +1,4 @@
-// The two demonstrations in the work section: delay you can feel, and a wait you have to sit through.
+// The two demonstrations in the work section: delay you can feel, and a wait you have to sit through. Also the page's own colour.
 
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -61,6 +61,24 @@ export function chase(pad, late) {
   new ResizeObserver(size).observe(pad);
   new IntersectionObserver(([e]) => { seen = e.isIntersecting; wake(); }).observe(pad);
   document.addEventListener("visibilitychange", wake);
+}
+
+/* Colour for the loupe to look at: the colours of the sections' edges, in low hills of squares. Each colour needs its own mix of the
+   screen's red, green and blue lights. One canvas pixel is one square, and the page's styles make it bigger. */
+export function hues(cv) {
+  const ROWS = 8, LAYERS = ["#1733f0", "#5b7bff", "#00d45a", "#ffd60a", "#ff8a00", "#ff2b12"], g = cv.getContext("2d");
+  const draw = () => {
+    const cols = Math.round((cv.clientWidth * ROWS) / cv.clientHeight); if (!cols || cv.width === cols && cv.height === ROWS) return;
+    cv.width = cols; cv.height = ROWS;
+    for (let x = 0; x < cols; x++) {
+      let top = 0, from = 0;
+      LAYERS.forEach((color, i) => {
+        top += (ROWS / LAYERS.length) * Math.max(0.12, 0.66 + 0.72 * Math.sin(x * (0.098 + 0.023 * ((i * 3) % 5)) + i * 2.1 + 0.6));
+        const to = Math.min(ROWS, Math.round(top)); g.fillStyle = color; g.fillRect(x, ROWS - to, 1, to - from); from = to;
+      });
+    }
+  };
+  draw(); new ResizeObserver(draw).observe(cv);
 }
 
 /* The old page load and the new one, side by side. They run at real speed. */
