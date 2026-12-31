@@ -65,19 +65,22 @@ function search({ photos, search: { minSimilarity, belowBest, queries } }) {
     plot.style.setProperty("--cell", cell + "px");
     tiles.forEach((t, i) => t.classList.toggle("lit", !begun || s[i] >= min));
     plot.style.setProperty("--x", x(min) + "px"); plot.classList.toggle("on", begun);
-    $("cut-at").textContent = min.toFixed(3);
+    $("cut-at").textContent = min.toFixed(4);
     $("found").textContent = shown.length ? `${shown.length} of ${photos.length} photos match` : "No photos match";
-    $("results").replaceChildren(...shown.slice(0, 6).map(([v, i], n) => { const li = el("li", {}, pic(photos[i], photos[i].alt), el("span", { textContent: v.toFixed(3) })); li.style.gridColumn = n + 1; return li; }));
+    $("results").replaceChildren(...shown.slice(0, 6).map(([v, i], n) => { const li = el("li", {}, pic(photos[i], photos[i].alt), el("span", { textContent: v.toFixed(4) })); li.style.gridColumn = n + 1; return li; }));
   }
-  const point = (i) => { held = i; tiles.forEach((t, k) => t.classList.toggle("held", k === i)); say.textContent = i == null ? hint : `${query.similarities[i].toFixed(3)}  ${photos[i].alt}`; };
+  const cut = (at) => { line.value = at.toFixed(4); begun = true; draw(); }; // four decimals, like the similarities
+  const point = (i) => { held = i; tiles.forEach((t, k) => t.classList.toggle("held", k === i)); say.textContent = i == null ? hint : `${query.similarities[i].toFixed(4)}  ${photos[i].alt}`; };
   const under = (e) => { const t = e.target.closest(".tile"), i = t ? tiles.indexOf(t) : null; if (i !== held) point(i); };
   plot.addEventListener("pointermove", under); plot.addEventListener("pointerdown", under); plot.addEventListener("pointerleave", () => point(null));
 
   $("asks").append(...queries.map((q, i) => {
-    const box = el("input", { type: "radio", name: "ask", checked: !i, onchange: () => { query = q; line.value = cutoff(q); begun = true; point(null); draw(); } });
+    const box = el("input", { type: "radio", name: "ask", checked: !i, onchange: () => { query = q; point(null); cut(cutoff(q)); } });
     return el("label", { className: "ask" }, box, el("span", { textContent: q.text }));
   }));
-  Object.assign(line, { min: lo, max: hi, step: "any", value: cutoff(query) }); line.oninput = () => { begun = true; draw(); };
+  // Any step, so the line can stand exactly on a search's cutoff. The keys are handled here because Firefox would move it by 1, the whole axis.
+  Object.assign(line, { min: lo, max: hi, step: "any", value: cutoff(query).toFixed(4) }); line.oninput = () => cut(+line.value);
+  line.onkeydown = (e) => { const by = { ArrowLeft: -0.01, ArrowDown: -0.01, ArrowRight: 0.01, ArrowUp: 0.01, PageDown: -0.05, PageUp: 0.05 }[e.key]; if (by && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); cut(+line.value + by); } };
   new ResizeObserver(size).observe(plot); size();
   whenSeen(plot, () => setTimeout(() => { if (!begun) { begun = true; draw(); } }, 700));
 }
