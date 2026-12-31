@@ -204,7 +204,6 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;background:#fff;borde
 .told{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 32px;margin-top:36px}
 .told output{font-weight:600;font-variant-numeric:tabular-nums}
 .told #say{color:var(--soft-black);font-variant-numeric:tabular-nums;white-space:pre-wrap}
-.bug,.found{margin-top:clamp(28px,3vw,44px)}
 .found{margin-top:clamp(48px,5vw,72px)}
 .found h4,.place{font-size:var(--lead);letter-spacing:-.02em}
 .results{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:clamp(6px,.8vw,12px);margin-top:16px}
@@ -418,7 +417,7 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
     <div class="demo">
       <div class="side">
         <h3 class="rise">Search by describing it</h3>
-        <p class="rise">Your words become 768 numbers too. Each photo below stands at its similarity to them, further right for a closer match. Photos left of the cutoff aren't shown.</p>
+        <p class="rise">Your words become 768 numbers too. Each photo below stands at its similarity to them, further right for a closer match. Photos left of the cutoff aren't shown, and the closest matches come first.</p>
       </div>
       <fieldset class="asks rise" id="asks"><legend class="sr">Search the wedding for</legend></fieldset>
       <div class="plot" id="plot" aria-hidden="true"></div>
@@ -427,10 +426,6 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
         <input type="range" id="cutoff" aria-label="Similarity cutoff">
       </div>
       <div class="told"><p>Cutoff <output id="cut-at" for="cutoff"></output></p><p id="say" aria-hidden="true">Drag the cutoff, or point at a photo.</p></div>
-      <div class="side bug">
-        <p class="rise"><button class="btn" id="bug" type="button" aria-pressed="false">Put the bug back</button></p>
-        <p class="rise">My first version put “task: search result | query:” in front of every search, a prefix meant for searching text. Against photos, it raised every score by about 0.25, so any search returned the whole gallery, even keyboard mash. I measured 27 searches against 12 photos, dropped the prefix and set the cutoff just above what unrelated searches score. A broad search like “first dance” still finds most of a wedding, so the closest matches come first.</p>
-      </div>
       <div class="found">
         <h4 id="found" aria-live="polite"></h4>
         <ol class="results" id="results"></ol>

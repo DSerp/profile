@@ -6,7 +6,7 @@
 Writes public/soiree/answers.json and the photos beside it. The page only reads those files, so no key and no model
 call ever reaches a visitor. Everything the models are sent matches Soiree: a preview made with Pillow at 1280 pixels,
 gemini-embedding-2 at 768 dimensions, and gemini-decision-2 with the questions in GeminiPhotoAssessor (set v1). When
-Soiree changes one of those, change it here and run this again. A run makes about 150 calls and costs about a cent.
+Soiree changes one of those, change it here and run this again. A run makes about 140 calls and costs about a cent.
 Python rather than Node, like the other tools, because Soiree makes its previews with Pillow.
 """
 import base64
@@ -61,10 +61,9 @@ PHOTOS = [
     ("bride-night", "1769038933447-d4482066aadb", "The bride alone on the pier at night"),
 ]
 
-# Things a guest might look for, one that isn't in this gallery, and the keyboard mash that gave the prefix bug away.
+# Things a guest might look for, one that isn't in this gallery, and keyboard mash, which should find nothing.
 QUERIES = ["sparklers", "first dance", "flower girl", "mom and the bride", "by the water at night", "someone taking a photo",
            "holding hands around a candle", "black and white", "empty chairs", "birthday cake", "asljkdhasljkdhkljashd"]
-PREFIX = "task: search result | query: "  # what Soiree used to put in front of a search
 
 # The shots a visitor can spoil, and by how much: blur is a Gaussian's radius as a share of the photo's longest side
 SPOIL = ["kiss-sparklers", "unity-candles", "bridesmaid-bouquet"]
@@ -180,8 +179,7 @@ def main():
     with ThreadPoolExecutor(6) as pool:
         previews = dict(zip([p[0] for p in PHOTOS], pool.map(lambda p: preview(p[1]), PHOTOS)))
         vectors = list(pool.map(embed_image, previews.values()))
-        plain = list(pool.map(embed_text, QUERIES))
-        prefixed = list(pool.map(lambda q: embed_text(PREFIX + q), QUERIES))
+        searches = list(pool.map(embed_text, QUERIES))
         answers = list(pool.map(assess, previews.values()))
         steps = [(name, b, l) for name in SPOIL for b in range(len(BLUR)) for l in range(len(LIGHT))]
         spoiled = list(pool.map(lambda s: assess(spoil(previews[s[0]], BLUR[s[1]], LIGHT[s[2]])), steps))
@@ -199,7 +197,7 @@ def main():
         "recorded": datetime.date.today().isoformat(),
         "photos": photos,
         "search": {"model": EMBEDDER, "cutoff": CUTOFF, "queries": [
-            {"text": q, "plain": against(a), "prefixed": against(b)} for q, a, b in zip(QUERIES, plain, prefixed)]},
+            {"text": q, "similarities": against(v)} for q, v in zip(QUERIES, searches)]},
         "scoring": {"model": ASSESSOR, "blur": BLUR, "light": LIGHT, "spoiled": grids,
                     "rubrics": {k: q["criteria"] for k, q in QUESTIONS.items() if q["type"] == "score"}},
     }, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")

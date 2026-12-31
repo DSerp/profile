@@ -25,13 +25,12 @@ const whenSeen = (node, then) => new IntersectionObserver((e, io) => { if (e[0].
 
 /* ---------- search: every photo stands at its similarity to the words, and the cutoff decides which ones show ---------- */
 function search({ photos, search: { cutoff, queries } }) {
-  const plot = $("plot"), line = $("cutoff"), bug = $("bug"), all = queries.flatMap((q) => [...q.plain, ...q.prefixed]);
+  const plot = $("plot"), line = $("cutoff"), all = queries.flatMap((q) => q.similarities);
   const lo = Math.floor((Math.min(...all) - 0.005) * 50) / 50, hi = Math.ceil((Math.max(...all) + 0.005) * 50) / 50;
   const tiles = photos.map((p) => { const n = el("div", { className: "tile" }, pic(p)); plot.append(n); return n; });
   const say = $("say"), hint = say.textContent;
   let query = queries[0], begun = false, W = 0, H = 0, edge = 0, cell = 0, held = null;
   const x = (s) => edge + ((s - lo) / (hi - lo)) * (W - 2 * edge);
-  const sims = () => (bug.getAttribute("aria-pressed") === "true" ? query.prefixed : query.plain);
 
   // Where each photo goes: across by its similarity, exactly, and up until it's clear of its neighbours.
   function stack(s, cell) {
@@ -50,11 +49,11 @@ function search({ photos, search: { cutoff, queries } }) {
   function size() {
     W = plot.clientWidth; H = plot.clientHeight;
     edge = W > 700 ? 48 : 20; $("axis").style.setProperty("--edge", edge + "px");
-    $("ticks").replaceChildren(...Array.from({ length: Math.round((hi - lo) / 0.1) + 1 }, (_, i) => Math.ceil(lo * 10 - 1e-6) / 10 + i / 10).filter((v) => v <= hi + 1e-6).map((v) => { const n = el("span", { textContent: v.toFixed(1) }); n.style.left = x(v) + "px"; return n; }));
+    $("ticks").replaceChildren(...Array.from({ length: Math.round((hi - lo) / 0.05) + 1 }, (_, i) => Math.ceil(lo * 20 - 1e-6) / 20 + i / 20).filter((v) => v <= hi + 1e-6).map((v) => { const n = el("span", { textContent: v.toFixed(2) }); n.style.left = x(v) + "px"; return n; }));
     draw();
   }
   function draw() {
-    const s = sims(), min = +line.value, shown = s.map((v, i) => [v, i]).filter(([v]) => v >= min).sort((a, b) => b[0] - a[0]);
+    const s = query.similarities, min = +line.value, shown = s.map((v, i) => [v, i]).filter(([v]) => v >= min).sort((a, b) => b[0] - a[0]);
     const put = pile(s);
     if (begun) for (const { i, at, row } of put) tiles[i].style.transform = `translate(${(at - cell / 2).toFixed(1)}px,${(-row * cell).toFixed(1)}px)`;
     else { // before the first search: just a gallery, in the order it was shot
@@ -68,7 +67,7 @@ function search({ photos, search: { cutoff, queries } }) {
     $("found").textContent = shown.length ? `${shown.length} of ${photos.length} photos match` : "No photos match";
     $("results").replaceChildren(...shown.slice(0, 6).map(([v, i], n) => { const li = el("li", {}, pic(photos[i], photos[i].alt), el("span", { textContent: v.toFixed(3) })); li.style.gridColumn = n + 1; return li; }));
   }
-  const point = (i) => { held = i; tiles.forEach((t, k) => t.classList.toggle("held", k === i)); say.textContent = i == null ? hint : `${sims()[i].toFixed(3)}  ${photos[i].alt}`; };
+  const point = (i) => { held = i; tiles.forEach((t, k) => t.classList.toggle("held", k === i)); say.textContent = i == null ? hint : `${query.similarities[i].toFixed(3)}  ${photos[i].alt}`; };
   const under = (e) => { const t = e.target.closest(".tile"), i = t ? tiles.indexOf(t) : null; if (i !== held) point(i); };
   plot.addEventListener("pointermove", under); plot.addEventListener("pointerdown", under); plot.addEventListener("pointerleave", () => point(null));
 
@@ -77,7 +76,6 @@ function search({ photos, search: { cutoff, queries } }) {
     return el("label", { className: "ask" }, box, el("span", { textContent: q.text }));
   }));
   Object.assign(line, { min: lo, max: hi, step: 0.01, value: cutoff }); line.oninput = () => { begun = true; draw(); };
-  bug.onclick = () => { const on = bug.getAttribute("aria-pressed") !== "true"; bug.setAttribute("aria-pressed", on); bug.textContent = on ? "Take the bug out" : "Put the bug back"; begun = true; point(null); draw(); };
   new ResizeObserver(size).observe(plot); size();
   whenSeen(plot, () => setTimeout(() => { if (!begun) { begun = true; draw(); } }, 700));
 }
