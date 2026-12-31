@@ -17,7 +17,7 @@ My personal site. It opens on a white page with my name on it, and scrolling goe
 - `public/zones.js`: roughly where each time zone is, from the public-domain tz database.
 - `public/demos.js`: the lights that chase the pointer, the CIBC loading screens (played at real speed), and the edges between sections.
 - `public/soiree.js`: the two demos in the Soiree section, searching a gallery and scoring a shot. Their numbers and photos are in `public/soiree/`.
-- `public/island.js`: draws the search demo's island with WebGL2. A photo's plot stands exactly at its similarity to the search, and the sea at the cutoff. The land between plots is only scenery, and never rises above the photos around it. Trees and rocks are small, and none covers a photo.
+- `public/island.js`: draws the search demo's island with WebGL2. A photo's plot stands exactly at its similarity to the search, and the sea at the cutoff. The land between plots is only scenery, and never rises above the photos around it. Trees and rocks are small and keep clear of the photos. All of it is built once for each search, and turning only moves the camera.
 - `public/world.json`: land outlines and big lakes for the map.
 - `public/preview.jpg`: the picture that shows when someone shares a link to the site.
 - `public/favicon.svg`, `public/favicon.ico` and `public/apple-touch-icon.png`: the site's icon.

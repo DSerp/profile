@@ -1,10 +1,10 @@
 // The island in the Soiree section. Every photo has a plot of land, a search raises each plot to the photo's
 // similarity, and the sea stands at the cutoff. The ground is worked out here, once for each change, and WebGL2 lights
-// and colours it. Only a match can stand above the water: weather carves the land between plots, and never adds to it.
+// and colours it. Turning it only moves the camera. Only a match can stand above the water: weather carves the land between plots, and never adds to it.
 // Trees and rocks stand on that land. They're small, and keep clear of the photos.
 
 const REACH = 0.24, FOOT = 0.062, LEDGE = 0.03, CARVE = 0.1, SHELF = 0.024; // how far a plot shapes the land around it, where its hill is half as high, its rim, the depth of gullies, and how flat beaches are
-const ROOM = 0.0046, SHADE = 2048, TILE = 1024; // the space between plants, and the sizes of the shadows' picture and the textures' in pixels
+const ROOM = 0.0046, ROUND = 1.32, AROUND = 180, SHADE = 2048, TILE = 1024; // the space between plants, how far a round plot reaches past the sides of its photo, the ways the camera is planned for, and the sizes of the shadows' picture and the textures' in pixels
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 
 /* ---------- noise for the shape of the land ---------- */
@@ -78,7 +78,7 @@ vec4 wall(vec3 p,float turn,vec2 k){return mix(texture(grain,p.xy*k),texture(gra
 mat2x3 leans(vec3 p,float turn,vec2 k){vec4 a=(texture(slopes,p.xy*k)-.5)*(1.-turn),b=(texture(slopes,p.zy*k+.4)-.5)*turn;return mat2x3(a.x,a.y+b.y,b.x,a.z,a.w+b.w,b.z);}
 void main(){float up=P.y-sea;
 // the sea floor ends where the water over it does, as the camera sees it, and deep down it's only dark
-vec3 eye=toEye(),deep=vec3(.02,.06,.07);float seen=min(edge(P.xz),edge(P.xz+eye.xz*max(0.,-up)/eye.y));if(up<-.1){O=vec4(mix(INK,deep,seen),1);return;}
+vec3 eye=toEye(),deep=vec3(.02,.06,.07);float seen=min(edge(P.xz),edge(P.xz+eye.xz*max(0.,-up)/eye.y));if(up<-.1||seen<=0.){O=vec4(mix(INK,deep,seen),1);return;}
 vec3 N=normalize(G);float steep=1.-N.y;vec2 face=abs(N.xz);float turn=smoothstep(.35,.65,face.x/(face.x+face.y+1e-4));
 vec4 broad=texture(grain,P.xz*1.4),near=texture(grain,P.xz*5.+.3),fine=texture(grain,P.xz*17.);
 // Limestone: fluted by rain, broken by cracks, darker where it's wet at the foot
@@ -107,7 +107,8 @@ else{c=mix(vec3(.05,.17,.03),vec3(.20,.31,.05),K.y);n.y=abs(n.y);through=.25;}
 float s=lit(P+n*.002);O=vec4(mix(INK,shine(c,n,(max(dot(n,sun),0.)*(1.-through)+through)*s,.25+.75*open),edge(P.xz)),1);}`];
 const WATER = [`layout(location=0) in vec2 q;layout(location=1) in vec3 g;out vec2 p;out vec3 D;
 void main(){p=q;D=vec3(sea-g.x,g.yz);gl_Position=see(vec3(q.x,sea,q.y));}`, `in vec2 p;in vec3 D;out vec4 O;
-void main(){float d=max(D.x,0.);float a=texture(grain,p*2.1).r,b=texture(grain,p.yx*5.3+.37).r,shallow=exp(-d*26.),sunlight=lit(vec3(p.x,sea,p.y));
+void main(){float d=max(D.x,0.),seen=edge(p);if(seen<=0.){O=vec4(0);return;}
+float a=texture(grain,p*2.1).r,b=texture(grain,p.yx*5.3+.37).r,shallow=exp(-d*26.),sunlight=lit(vec3(p.x,sea,p.y));
 vec3 eye=toEye();vec2 r=(texture(slopes,p*1.6).rg+texture(slopes,p.yx*3.9+.37).gr-1.);vec2 rip=texture(slopes,p*9.+a*.12).rg+texture(slopes,p.yx*13.+.2).gr-1.;vec3 n=normalize(vec3(-r.x*.55-rip.x*.30,1.,-r.y*.55-rip.y*.30));
 vec3 c=mix(vec3(.003,.048,.108),vec3(.02,.42,.45),shallow)*(.90+.22*a)*mix(.74,1.,sunlight);
 c+=vec3(.10,.17,.24)*pow(1.-max(dot(n,eye),0.),2.5)+vec3(1.,.86,.62)*pow(max(dot(n,normalize(sun+eye)),0.),260.)*sunlight*.10;
@@ -115,7 +116,7 @@ c+=vec3(.10,.17,.24)*pow(1.-max(dot(n,eye),0.),2.5)+vec3(1.,.86,.62)*pow(max(dot
 float off=d/max(length(D.yz),.35)+(b-.5)*.004,lace=texture(grain,p*4.6+(a-.5)*.1).b,w=min(fwidth(off),.0015);
 float foam=(1.-smoothstep(.0010,.0038+w,off+.0035*smoothstep(.0,.3,lace)))+.6*(1.-smoothstep(.0,.0026+w,abs(off-.0100)))*smoothstep(.42,.6,a)+.25*(1.-smoothstep(.0,.0024+w,abs(off-.0190)))*smoothstep(.45,.65,b);
 foam=clamp(foam+(1.-smoothstep(.0,.22,lace))*(1.-smoothstep(.002,.013,off))*.7,0.,1.)*(.75+.25*b);
-O=vec4(mix(INK,mix(film(c*1.5),film(vec3(1.5,1.55,1.5)*mix(.5,1.,sunlight)),foam),edge(p)),mix(mix(.96,.28,shallow),.96,foam));}`];
+O=vec4(mix(INK,mix(film(c*1.5),film(vec3(1.5,1.55,1.5)*mix(.5,1.,sunlight)),foam),seen),mix(mix(.96,.28,shallow),.96,foam));}`];
 // Each photo lies on its plot. The matches tilt up towards the camera, hinged on their near side, so they never leave their place.
 const PRINT = [`layout(location=0) in vec4 v;layout(location=1) in vec2 c;layout(location=2) in vec3 m;out vec2 t,e;flat out vec2 k;
 void main(){t=c;e=vec2(float(gl_VertexID&1),float((gl_VertexID>>1)&1));k=m.xy;gl_Position=see(v.xyz);
@@ -140,7 +141,7 @@ export class Island {
   // Everything about the ground that no search or turn changes
   survey() {
     const { spots, plot, size: [sx, sz], cells: [cx, cz] } = this, count = (cx + 1) * (cz + 1), near = [], far = (REACH + plot * 1.5) ** 2;
-    this.place = new Float32Array(count * 2); this.bent = new Float32Array(count * 2); this.rough = new Float32Array(count); this.ledge = new Float32Array(count); this.gap = new Float32Array(count); this.wood = new Float32Array(count); this.high = new Float32Array(count); this.ground = new Float32Array(count * 5); this.from = new Uint32Array(count + 1);
+    this.place = new Float32Array(count * 2); this.bent = new Float32Array(count * 2); this.rough = new Float32Array(count); this.ledge = new Float32Array(count); this.gap = new Float32Array(count).fill(9); this.wood = new Float32Array(count); this.high = new Float32Array(count); this.ground = new Float32Array(count * 5); this.from = new Uint32Array(count + 1);
     for (let j = 0, v = 0; j <= cz; j++) for (let i = 0; i <= cx; i++, v++) {
       const x = (i / cx * 2 - 1) * sx, z = (j / cz * 2 - 1) * sz; let least = 9; this.place[v * 2] = x; this.place[v * 2 + 1] = z;
       for (let a = 0; a < spots.length; a++) { const d = (x - spots[a][0]) ** 2 + (z - spots[a][1]) ** 2; if (d < far) near.push(a); if (d < least) least = d; } this.from[v + 1] = near.length;
@@ -150,7 +151,16 @@ export class Island {
       this.wood[v] = 0.7 * noise(x * 16, z * 16 + 40) + 0.3 * noise(x * 41, z * 41 + 9);
       this.rough[v] = 1 - 0.62 * (1 - Math.abs(2 * noise(x * 17 + 9, z * 17) - 1)) ** 1.5 - 0.38 * (1 - Math.abs(2 * noise(x * 38 + 5, z * 38) - 1));
     }
-    this.near = Uint8Array.from(near); this.pull = new Float32Array(near.length);
+    // The land is an average of the photos around it, by how close each plot is, and of the sea floor. So it passes
+    // exactly through every plot, and is never higher than the photos it lies between. The plots are round, so a photo
+    // can turn to face the camera without the land changing.
+    const { bent, from, ledge, gap } = this, pull = this.pull = new Float32Array(near.length), floor = ((REACH - FOOT) / (REACH * FOOT)) ** 2; this.near = Uint8Array.from(near);
+    for (let v = 0; v < count; v++) {
+      let all = floor;
+      for (let k = from[v]; k < from[v + 1]; k++) { const at = spots[near[k]], off = Math.max(0, Math.hypot(bent[v * 2] - at[0], bent[v * 2 + 1] - at[1]) - plot * ROUND), g = off + 1e-5, w = g < REACH ? (REACH - g) / (REACH * g) : 0; all += pull[k] = w * w; gap[v] = Math.min(gap[v], off); }
+      for (let k = from[v]; k < from[v + 1]; k++) pull[k] /= all;
+      ledge[v] = 1 - smooth(gap[v] / LEDGE);
+    }
     // Where something could grow: evenly spread, but not in rows
     this.seeds = []; const nx = Math.floor(2 * sx / ROOM), nz = Math.floor(2 * sz / ROOM);
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
@@ -159,24 +169,7 @@ export class Island {
     }
     this.plants = THINGS.map(() => ({ count: 0, at: new Float32Array(this.seeds.length * 6) }));
   }
-  // The plots stay square to the camera, so turning the land turns each one where it stands
-  face() {
-    if (this.faced === this.yaw) return; this.faced = this.yaw;
-    // The land is an average of the photos around it, by how close each plot is, and of the sea floor. So it passes
-    // exactly through every plot, and is never higher than the photos it lies between.
-    const c = Math.cos(this.yaw), s = Math.sin(this.yaw), { bent, near, pull, from, ledge, gap: gaps, spots, plot } = this, floor = ((REACH - FOOT) / (REACH * FOOT)) ** 2;
-    for (let v = 0; v < ledge.length; v++) {
-      let all = floor, least = 9;
-      for (let k = from[v]; k < from[v + 1]; k++) {
-        const at = spots[near[k]], x = bent[v * 2] - at[0], z = bent[v * 2 + 1] - at[1], dx = (c * x - s * z) ** 2, dz = (s * x + c * z) ** 2, d4 = dx * dx, e4 = dz * dz, gap = Math.max(0, Math.sqrt(Math.sqrt(Math.sqrt(d4 * d4 + e4 * e4))) - plot * 1.1); // a square with slightly round corners, so a photo fits on it
-        if (gap < least) least = gap; const g = gap + 1e-5, w = g < REACH ? (REACH - g) / (REACH * g) : 0; all += pull[k] = w * w;
-      }
-      for (let k = from[v]; k < from[v + 1]; k++) pull[k] /= all;
-      ledge[v] = 1 - smooth(least / LEDGE); gaps[v] = least;
-    }
-  }
   shape(sea) {
-    this.face();
     const { level, high, ground, near, pull, from, rough, ledge, wood, size, cells: [cx, cz] } = this, W = cx + 1;
     for (let v = 0; v < high.length; v++) {
       let y = 0; for (let k = from[v]; k < from[v + 1]; k++) y += pull[k] * level[near[k]];
@@ -193,19 +186,18 @@ export class Island {
     }
   }
   // Trees on the higher ground, palms behind the beaches, and rocks at the shore and under cliffs. Each shrinks away as the sea or a photo
-  // comes near, and where it would hide a photo behind it.
+  // comes near. One stays low where it would hide a photo, from any side, that the ground under it leaves in view.
   plant(sea) {
-    const { seeds, high, ground, gap, plants, cells: [cx] } = this, W = cx + 1; const cards = this.spots.map((_, i) => this.card(i)), scale = this.focal * this.canvas.clientHeight / 2; for (const p of plants) p.count = 0;
+    const { seeds, spots, plot, level, near, from, high, ground, gap, plants, cells: [cx] } = this, W = cx + 1, rise = Math.tan(this.pitch); for (const p of plants) p.count = 0;
     for (const s of seeds) {
       const v = s.v; if (high[v] < sea - 0.03) continue; const y = (high[v] * (1 - s.u) + high[v + 1] * s.u) * (1 - s.w) + (high[v + W] * (1 - s.u) + high[v + W + 1] * s.u) * s.w, up = y - sea; if (up < -0.004) continue;
-      const slope = Math.hypot(ground[v * 5 + 1], ground[v * 5 + 2]), clear = smooth((gap[v] - 0.002) / 0.005); if (!clear || s.rank > 0.38 * Math.hypot(1, slope)) continue; // as many on a slope as its own area has room for
+      const slope = Math.hypot(ground[v * 5 + 1], ground[v * 5 + 2]), clear = smooth((gap[v] - 0.005) / 0.005); if (!clear || s.rank > 0.38 * Math.hypot(1, slope)) continue; // as many on a slope as its own area has room for
       let kind = -1, size = 0; const low = up < 0.02 && slope < 0.7;
       if (s.luck > 0.96 - 0.12 * smooth(slope - 0.5)) { if (up < 0.008 || slope > 0.7) { kind = 2; size = (0.0014 + 0.0030 * s.size ** 3) * smooth((up + 0.004) / 0.003); } }
       else if (low) { if (s.luck < 0.35) { kind = 1; size = (0.0062 + 0.0026 * s.size) * smooth((up - 0.004) / 0.003); } }
       else { const thick = ground[v * 5 + 4]; if (s.luck < 0.96 * thick) { kind = 0; size = (0.0036 + 0.0040 * s.size) * smooth((up - 0.012) / 0.006) * (0.6 + 0.4 * thick); } }
       if (kind < 0) continue; size *= clear;
-      const wide = size * (kind === 1 ? 2.6 : 1.3), [px, py, w] = this.put(s.x, y + wide, s.z), r = wide * scale / w + 1;
-      for (const c of cards) if (w < c[4]) { const off = Math.max(c[0] - px, px - c[2], c[1] - py, py - c[3]); if (off < r * 2) size *= smooth((off - r) / r); }
+      const tall = kind === 1 ? 2.8 : 1.3; for (let k = from[v]; k < from[v + 1]; k++) { const at = spots[near[k]], free = level[near[k]] + (Math.sqrt(Math.max(0, (s.x - at[0]) ** 2 + (s.z - at[1]) ** 2 - plot * plot)) - plot) * rise - y; if (free > 0) size = Math.min(size, free / tall); }
       if (size < 0.0008) continue; const p = plants[kind]; p.at.set([s.x, y - size * 0.12, s.z, size, s.spin, s.tint], p.count++ * 6);
     }
   }
@@ -217,13 +209,18 @@ export class Island {
     const X = c * x - s * z, Z = s * x + c * z, w = this.dist - (y * sp + Z * cp);
     return [W / 2 * (1 + this.focal * H / W * X / w + this.shift[0]), H / 2 * (1 - this.focal * (y * cp - Z * sp) / w - this.shift[1]), w];
   }
-  // Finds the closest distance that keeps every given point inside the margins, and centres them
-  fit(points, [left, above, right, below]) {
-    const W = this.canvas.clientWidth, H = this.canvas.clientHeight; let near = 1, far = 9, box = null; this.shift = [0, 0];
-    const fits = () => { const [x, y, w] = [0, 1, 2].map((k) => points.map((q) => this.put(...q)[k])); box = [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)]; return box[2] - box[0] < W - left - right && box[3] - box[1] < H - above - below && Math.min(...w) > 0.4; };
-    for (let i = 0; i < 18; i++) { this.dist = (near + far) / 2; if (fits()) far = this.dist; else near = this.dist; }
-    this.dist = far; fits(); this.shift = [((left + W - right) - (box[0] + box[2])) / W, ((box[1] + box[3]) - (above + H - below)) / H];
+  // Plans where the camera stands for every way the land can be turned: as close as it can be with every given point inside
+  // the margins. That's smoothed over the whole circle, so a turn never jolts.
+  orbit(points, [left, above, right, below]) {
+    const W = this.canvas.clientWidth, H = this.canvas.clientHeight, big = this.focal * H / 2, cp = Math.cos(this.pitch), sp = Math.sin(this.pitch), N = AROUND, SOFT = 3;
+    const seen = Array.from({ length: N }, (_, a) => { const c = Math.cos(a / N * 2 * Math.PI), s = Math.sin(a / N * 2 * Math.PI); return points.map(([x, y, z]) => { const h = y - this.look, Z = s * x + c * z; return [c * x - s * z, h * cp - Z * sp, h * sp + Z * cp]; }); });
+    const box = (list, d) => { let l = 9, b = 9, r = -9, t = -9; for (const [x, y, n] of list) { const k = 1 / (d - n); l = Math.min(l, x * k); r = Math.max(r, x * k); b = Math.min(b, y * k); t = Math.max(t, y * k); } return [l, b, r, t]; };
+    const around = (list, f) => list.map((_, a) => f(Array.from({ length: SOFT * 2 + 1 }, (_, k) => list[(a + k - SOFT + N) % N]))), mean = (list) => list.reduce((a, b) => a + b) / list.length;
+    const closest = seen.map((list) => { let near = 1, far = 9; for (let i = 0; i < 18; i++) { const d = (near + far) / 2, [l, b, r, t] = box(list, d); if (big * (r - l) < W - left - right && big * (t - b) < H - above - below && list.every((p) => d - p[2] > 0.4)) far = d; else near = d; } return far; });
+    const dist = around(around(closest, (list) => Math.max(...list)), mean), middle = seen.map((list, a) => { const [l, b, r, t] = box(list, dist[a]); return [(left - right) / W - big * (l + r) / W, (below - above) / H - big * (b + t) / H]; });
+    this.path = [dist, ...[0, 1].map((k) => around(middle.map((m) => m[k]), mean))];
   }
+  aim() { const at = (this.yaw / (2 * Math.PI) % 1 + 1) % 1 * AROUND, a = Math.floor(at) % AROUND, k = at % 1, [d, x, y] = this.path.map((p) => p[a] + (p[(a + 1) % AROUND] - p[a]) * k); this.dist = d; this.shift = [x, y]; }
   // The corners of a photo in the scene: far left, far right, near left, near right
   corners(i) {
     const c = Math.cos(this.yaw), s = Math.sin(this.yaw), side = this.plot * 2, lean = 0.75 * this.up[i], [x, z] = this.spots[i];
@@ -267,7 +264,7 @@ export class Island {
     texture(1, gl.CLAMP_TO_EDGE, gl.LINEAR_MIPMAP_LINEAR); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([40, 44, 50, 255])); gl.generateMipmap(gl.TEXTURE_2D);
     const shade = texture(2, gl.CLAMP_TO_EDGE, gl.LINEAR); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SHADE, SHADE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
     this.shade = into(shade, gl.DEPTH_ATTACHMENT); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    this.across = 1;
+    this.across = 1; this.drawn = null;
   }
   // One picture with every photo in it, cropped square
   photos(images) {
@@ -279,8 +276,9 @@ export class Island {
   draw(sea, r) {
     const gl = this.gl, c = this.canvas, W = Math.round(c.clientWidth * r), H = Math.round(c.clientHeight * r); if (gl.isContextLost() || !W) return;
     if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
-    const send = (buffer, data, count) => { gl.bindBuffer(gl.ARRAY_BUFFER, buffer); gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, count); };
-    this.shape(sea); this.plant(sea); send(this.groundBuffer, this.ground); this.things.forEach((t, k) => { if (this.plants[k].count) send(t.at, this.plants[k].at, this.plants[k].count * 6); });
+    this.aim(); const send = (buffer, data, count) => { gl.bindBuffer(gl.ARRAY_BUFFER, buffer); gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, count); };
+    const state = [sea, ...this.level], changed = !this.drawn || state.some((v, i) => v !== this.drawn[i]); this.drawn = state;
+    if (changed) { this.shape(sea); this.plant(sea); send(this.groundBuffer, this.ground); this.things.forEach((t, k) => { if (this.plants[k].count) send(t.at, this.plants[k].at, this.plants[k].count * 6); }); }
     const n = this.across, pad = 0.01;
     // the farthest first, so that a nearer one lies over it
     this.spots.map((_, i) => [i, this.card(i)[4]]).sort((a, b) => b[1] - a[1]).forEach(([i], at) => this.corners(i).forEach(([x, y, z], k) => this.prints.set([x, y, z, 1, (i % n + pad + (k & 1) * (1 - 2 * pad)) / n, (Math.floor(i / n) + pad + (k >> 1) * (1 - 2 * pad)) / n, this.up[i], +(i === this.held), 0], (at * 4 + k) * 9)));
@@ -292,9 +290,9 @@ export class Island {
     const land = () => { gl.bindVertexArray(this.land); gl.drawElements(gl.TRIANGLES, this.triangles, gl.UNSIGNED_INT, 0); }, sheets = () => { gl.bindVertexArray(this.sheets); gl.drawElements(gl.TRIANGLES, this.spots.length * 6, gl.UNSIGNED_SHORT, 0); };
     const things = () => this.things.forEach((t, k) => { gl.bindVertexArray(t.all); gl.drawElementsInstanced(gl.TRIANGLES, t.count, gl.UNSIGNED_SHORT, 0, this.plants[k].count); });
     gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(true);
-    // First as the sun sees it, to know what lies in shadow
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.shade); gl.viewport(0, 0, SHADE, SHADE); gl.clear(gl.DEPTH_BUFFER_BIT); [land, things].forEach((show, k) => { use(this.casters[k]); show(); });
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.clearColor(0.0235, 0.0235, 0.0275, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    // First as the sun sees it, to know what lies in shadow. The sun turns with the land.
+    if (changed) { gl.bindFramebuffer(gl.FRAMEBUFFER, this.shade); gl.viewport(0, 0, SHADE, SHADE); gl.clear(gl.DEPTH_BUFFER_BIT); [land, things].forEach((show, k) => { use(this.casters[k]); show(); }); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
+    gl.viewport(0, 0, W, H); gl.clearColor(0.0235, 0.0235, 0.0275, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     use(this.programs[0]); land(); use(this.programs[1]); things();
     use(this.programs[2]); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); land(); gl.disable(gl.BLEND); gl.depthMask(true);
     use(this.programs[3]); sheets(); gl.bindVertexArray(null);

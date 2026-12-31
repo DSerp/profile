@@ -77,25 +77,27 @@ function island(photos, queries, places, lo, hold) {
   land.yaw = tall ? 1.45 : -0.2; land.pitch = tall ? 0.95 : 0.8; land.look = high(0.35);
 
   const draw = (tag, name = "", text = "") => { const n = document.createElementNS("http://www.w3.org/2000/svg", tag); n.setAttribute("class", name); n.textContent = text; svg.append(n); return n; };
-  const wires = [0, 1, 2].map(() => draw("line")), marks = photos.map(() => draw("text")), towns = Object.entries(places).map(([name, list]) => ({ name, spot: 0, node: draw("text", "town", name), list: list.map((n) => photos.findIndex((p) => p.name === n)) }));
+  const wires = [0, 1, 2].map(() => draw("line")), marks = photos.map(() => draw("text")), towns = Object.entries(places).map(([name, list]) => ({ name, spot: 0, shown: false, gone: 1e9, node: draw("text", "town", name), list: list.map((n) => photos.findIndex((p) => p.name === n)) }));
   const peaks = photos.map((_, i) => high(Math.max(...queries.map((q) => q.similarities[i]))) + PLOT * 1.4);
-  let similar = photos.map(() => floor), sea = floor, level = null, pace = 16, sharp = 2, held = null, turned = null, seen = false, middles = [];
+  let similar = photos.map(() => floor), sea = floor, level = null, pace = 16, sharp = 3, held = null, planned = false, seen = false, middles = [];
   const wake = ticker(step);
 
   // The camera keeps every photo in view at the highest any search takes it, however the land is turned
-  function look() { turned = land.yaw; land.fit(spots.flatMap(([x, z], i) => [[x, 0, z], [x, peaks[i], z]]), tall ? [28, 26, 28, 30] : [60, 40, 60, 28]); }
+  function look() { planned = true; land.orbit(spots.flatMap(([x, z], i) => [[x, 0, z], [x, peaks[i], z]]), tall ? [28, 26, 28, 30] : [60, 40, 60, 28]); }
   function step(dt) {
-    if (turned !== land.yaw) look();
-    // A slow device draws fewer pixels while things move. Browsers hold some pages to 30 frames a second, and that isn't slow.
-    pace += (dt - pace) * 0.1; if (pace > 42 && dt < 1e9 && sharp > 1) { sharp = Math.max(1, sharp * 0.75); pace = 16; }
+    if (!planned) look();
     let busy = false; const ease = (from, to, ms, near) => { if (Math.abs(to - from) <= near) return to; busy = true; return from + (to - from) * toward(dt, ms); };
     level = level == null ? high(sea) : ease(level, high(sea), 90, 1e-4);
     similar.forEach((s, i) => { land.level[i] = ease(land.level[i], seen ? high(s) : 0, 170, 2e-4); land.up[i] = ease(land.up[i], +(seen && s >= sea), 130, 0.004); });
-    land.held = held ?? -1; land.draw(level, Math.min(devicePixelRatio || 1, busy || moved ? sharp : sharp + 1)); label(); return busy; // sharper at rest, as that takes only one frame
+    // A slow device draws fewer pixels. That's settled while a search moves the land, the most work there is, and never in the middle of
+    // a turn. Browsers hold some pages to 30 frames a second, and that isn't slow.
+    if (busy && dt < 1e9) { pace += (dt - pace) * 0.25; if (pace > 42 && sharp > 1) { sharp = Math.max(1, Math.min(sharp, devicePixelRatio || 1) * 0.75); pace = 16; } }
+    land.held = held ?? -1; land.draw(level, Math.min(devicePixelRatio || 1, sharp)); return label(dt) || busy;
   }
   // Words and lines over the picture. A photo's number hides when a nearer photo covers it, and each place's name takes the clearest spot beside its photos.
-  function label() {
-    const set = (n, x, y, on) => { n.setAttribute("x", x.toFixed(1)); n.setAttribute("y", y.toFixed(1)); n.style.visibility = on ? "visible" : "hidden"; }, W = box.clientWidth, H = box.clientHeight;
+  // They come and go softly, and a name only moves to another spot while it can't be seen.
+  function label(dt) {
+    const set = (n, x, y, on) => { n.setAttribute("x", x.toFixed(1)); n.setAttribute("y", y.toFixed(1)); n.style.opacity = +on; }, W = box.clientWidth, H = box.clientHeight;
     const cards = photos.map((_, i) => land.card(i)), taken = [], over = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
     middles = cards.map((c) => [(c[0] + c[2]) / 2, (c[1] + c[3]) / 2]);
     const near = held == null ? [] : photos[held].near;
@@ -105,11 +107,13 @@ function island(photos, queries, places, lo, hold) {
       set(marks[i], x, y, on); marks[i].textContent = (link ? link[1] : similar[i]).toFixed(link ? 2 : 3);
     });
     for (const t of towns) {
-      const half = t.name.length * 4 + 4, spot = (k) => { const i = t.list[k >> 1], c = cards[i], x = middles[i][0], y = k & 1 ? c[1] - 11 : c[3] + (land.up[i] > 0.5 ? 27 : 13), w = [x - half, y - 8, x + half, y + 8]; return [[...cards, ...taken].reduce((s, d) => s + over(d, w), 0) + (w[0] < 4 || w[2] > W - 4 || w[1] < 4 || w[3] > H - 4 ? 1e5 : 0), x, y, w]; };
-      if (spot(t.spot)[0] > 0) t.spot = t.list.flatMap((_, m) => [m * 2, m * 2 + 1]).map((k) => [spot(k), k]).sort(([a], [b]) => a[0] - b[0] || b[2] - a[2])[0][1];
-      const [covered, x, y, w] = spot(t.spot), on = held == null && covered < 150; if (on) taken.push(w); set(t.node, x, y, on); // no name is better than one over a photo
+      const half = t.name.length * 4 + 4, spot = (k) => { const i = t.list[k >> 1], c = cards[i], x = middles[i][0], y = k & 1 ? c[1] - 11 : c[3] + 13 + 14 * land.up[i], w = [x - half, y - 8, x + half, y + 8]; return [[...cards, ...taken].reduce((s, d) => s + over(d, w), 0) + (w[0] < 4 || w[2] > W - 4 || w[1] < 4 || w[3] > H - 4 ? 1e5 : 0), x, y, w]; };
+      if (t.shown && spot(t.spot)[0] > 60) { t.shown = false; t.gone = 0; } // no name is better than one over a photo
+      if (!t.shown && (t.gone += dt) > 250) { t.spot = t.list.flatMap((_, m) => [m * 2, m * 2 + 1]).map((k) => [spot(k), k]).sort(([a], [b]) => a[0] - b[0] || b[2] - a[2])[0][1]; t.shown = spot(t.spot)[0] <= 60; }
+      const [, x, y, w] = spot(t.spot); if (t.shown && held == null) taken.push(w); set(t.node, x, y, t.shown && held == null);
     }
-    wires.forEach((n, k) => { n.style.visibility = near[k] ? "visible" : "hidden"; if (near[k]) [["x1", held, 0], ["y1", held, 1], ["x2", near[k][0], 0], ["y2", near[k][0], 1]].forEach(([a, i, d]) => n.setAttribute(a, middles[i][d].toFixed(1))); });
+    wires.forEach((n, k) => { n.style.opacity = +!!near[k]; if (near[k]) [["x1", held, 0], ["y1", held, 1], ["x2", near[k][0], 0], ["y2", near[k][0], 1]].forEach(([a, i, d]) => n.setAttribute(a, middles[i][d].toFixed(1))); });
+    return towns.some((t) => t.gone <= 250 && !t.shown); // still waiting to move a name
   }
 
   // Point at a photo, or tap it, to hold it. Drag sideways to turn the land, or use the arrow keys.
@@ -120,15 +124,15 @@ function island(photos, queries, places, lo, hold) {
     if (from && (e.buttons || e.pointerType !== "mouse")) { if (!moved && Math.abs(e.clientX - from[0]) > 4) { moved = true; box.setPointerCapture(e.pointerId); } if (moved) { land.yaw = from[1] + (e.clientX - from[0]) * (tall ? 0.009 : 0.006); wake(); } }
     else if (e.pointerType === "mouse") find(e);
   });
-  box.addEventListener("pointerup", (e) => { if (from && !moved) find(e); from = null; moved = false; wake(); });
-  box.addEventListener("pointercancel", () => { if (from && moved) land.yaw = from[1]; from = null; moved = false; wake(); }); // the page took the swipe to scroll
+  box.addEventListener("pointerup", (e) => { if (from && !moved) find(e); from = null; });
+  box.addEventListener("pointercancel", () => { if (from && moved) { land.yaw = from[1]; wake(); } from = null; }); // the page took the swipe to scroll
   box.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") hold(null); });
   box.addEventListener("keydown", (e) => { const by = { ArrowLeft: -0.15, ArrowRight: 0.15 }[e.key]; if (by && !e.altKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); land.yaw += by; wake(); } });
 
   const faces = photos.map((p) => Object.assign(new Image(), { src: photo(p) }));
   Promise.allSettled(faces.map((f) => f.decode())).then(() => { land.photos(faces); wake(); });
   land.onrestore = wake;
-  new ResizeObserver(() => { turned = null; wake(); }).observe(box);
+  new ResizeObserver(() => { planned = false; wake(); }).observe(box);
   whenSeen(box, () => { seen = true; wake(); }); // the island rises when it's looked at
   return { show(s, min) { similar = s; sea = min; wake(); }, hold(i) { held = i; wake(); } };
 }
