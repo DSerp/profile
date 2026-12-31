@@ -465,7 +465,7 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
   <div class="two mt">
     <div class="stack">
       <h3 class="rise">1,000 photos ranked in 4.4&nbsp;ms</h3>
-      <p class="rise">The vectors live in PostgreSQL, with pgvector. A search only looks through one event, so I left out the approximate index and compare every photo exactly. It used to take 92.3 ms, because PostgreSQL was turning the search from text back into numbers again for every photo. Now it arrives as a vector. Both times are medians from a test on my own machine.</p>
+      <p class="rise">The vectors live in PostgreSQL, with pgvector. A search only looks through one event, so I left out the approximate index and compare every photo exactly.</p>
     </div>
     <div class="stack">
       <h3 class="rise">When a model is down, it tries again</h3>
