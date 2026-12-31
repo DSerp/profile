@@ -62,12 +62,12 @@ PHOTOS = [
 ]
 
 # Things a guest might look for, one that isn't in this gallery, and the keyboard mash that gave the prefix bug away.
-QUERIES = ["first dance", "flower girl", "sparklers", "mom and the bride", "by the water at night", "someone taking a photo",
-           "holding hands around a candle", "black and white", "empty chairs", "birthday cake", "asljkdhasljkdhkljashd"]
+QUERIES = ["black and white", "first dance", "flower girl", "sparklers", "mom and the bride",
+           "by the water at night", "someone taking a photo", "holding hands around a candle", "empty chairs", "birthday cake", "asljkdhasljkdhkljashd"]
 PREFIX = "task: search result | query: "  # what Soiree used to put in front of a search
 
 # The shots a visitor can spoil, and by how much: blur is a Gaussian's radius as a share of the photo's longest side
-SPOIL = ["kiss-sparklers", "pier-photo", "bridesmaid-bouquet"]
+SPOIL = ["kiss-sparklers", "unity-candles", "bridesmaid-bouquet"]
 BLUR, LIGHT = [0, 0.002, 0.005, 0.012, 0.03], [1, 0.45, 0.2, 0.08, 0.02]
 
 QUESTIONS = {

@@ -429,7 +429,7 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
       <div class="told"><p>Cutoff <output id="cut-at" for="cutoff"></output></p><p id="say" aria-hidden="true">Drag the cutoff, or point at a photo.</p></div>
       <div class="side bug">
         <p class="rise"><button class="btn" id="bug" type="button" aria-pressed="false">Put the bug back</button></p>
-        <p class="rise">My first version put “task: search result | query:” in front of every search, a prefix meant for searching text. Against photos, it raised every score by about 0.25, so any search returned the whole gallery, even keyboard mash. I measured 27 searches against 12 photos, dropped the prefix and set the cutoff where real matches begin.</p>
+        <p class="rise">My first version put “task: search result | query:” in front of every search, a prefix meant for searching text. Against photos, it raised every score by about 0.25, so any search returned the whole gallery, even keyboard mash. I measured 27 searches against 12 photos, dropped the prefix and set the cutoff just above what unrelated searches score. A broad search like “first dance” still finds most of a wedding, so the closest matches come first.</p>
       </div>
       <div class="found">
         <h4 id="found" aria-live="polite"></h4>

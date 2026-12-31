@@ -45,7 +45,7 @@ function search({ photos, search: { cutoff, queries } }) {
   }
   // The photos are as big as this search leaves room for.
   function pile(s) {
-    for (cell = Math.min(120, W / 5); ; cell -= 2) { const put = stack(s, cell); if (cell <= 18 || (Math.max(...put.map((p) => p.row)) + 1) * cell <= H) return put; }
+    for (cell = Math.min(120, W / 5); ; cell -= 2) { const put = stack(s, cell); if (cell <= 12 || (Math.max(...put.map((p) => p.row)) + 1) * cell <= H) return put; }
   }
   function size() {
     W = plot.clientWidth; H = plot.clientHeight;
