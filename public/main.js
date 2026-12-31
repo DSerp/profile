@@ -5,7 +5,8 @@ import { cities, byCode, nationOf, drawMap } from "./places.js";
 import { loadCity, segments, ground, route } from "./city.js";
 import { loadCables, wayBetween } from "./cables.js";
 import { trip, measure, readTimings, goTo, cacheFrom, clockAt, ms, ago, speed, placeName, country, postQuantum, askedOrigin, startingPoint, SITE } from "./trip.js";
-import { chase, wait, edges, hues } from "./demos.js";
+import { chase, wait, edges } from "./demos.js";
+import { soiree } from "./soiree.js";
 
 const $ = (id) => document.getElementById(id);
 const root = document.documentElement, stage = $("stage"), film = $("film"), canvas = $("cv");
@@ -72,12 +73,16 @@ function fill() {
   $("total").firstElementChild.textContent = ms(trip.light);
   $("where").textContent = trip.sample ? `This copy of the page isn't running on Cloudflare, so ${placeName()} stands in for a real data center. The timings are real.` : `${trip.place ? `Cloudflare's data center in ${placeName()}` : up(placeName())} answered, and this page appeared ${ms(trip.light)} after you asked for it.`;
   $("guess").hidden = !home(); $("real").hidden = !movie || !trip.place;
-  const color = { out: "var(--red)", wait: "var(--green)", back: "var(--blue)", light: "var(--ink)" }, T = Math.max(1, trip.light);
+  const color = { out: "var(--red)", wait: "var(--green)", back: "var(--blue)", light: "var(--amber)" }, T = Math.max(1, trip.light);
   $("wf").replaceChildren(...(trip.steps || []).map(([name, a, b, kind], n) => {
     const bar = el("b"); bar.style.cssText = `--c:${color[kind]};--n:${n};left:${(100 * clamp(a / T)).toFixed(2)}%;width:${(100 * clamp((b - a) / T)).toFixed(2)}%`;
     const track = el("s", {}, bar); track.setAttribute("aria-hidden", "true");
     return el("li", {}, el("span", { textContent: name }), track, el("em", { textContent: b - a < 1 ? "<1 ms" : ms(b - a) }));
   }));
+  // The same time in four legs, which add up to it: connected, first byte, last byte, on the screen.
+  const ends = [0, trip.asked, trip.firstByte, trip.lastByte, trip.light].map(Math.round);
+  for (const n of document.querySelectorAll(".legs")) ends.slice(1).forEach((end, i) => { const t = end - ends[i]; n.firstChild.children[i].style.setProperty("--g", t); n.querySelectorAll("b")[i].textContent = t < 1 ? "<1 ms" : ms(t); });
+  screenKey = "";
   const cached = { hit: "Had a saved copy", kept: "Keeps a saved copy", origin: SITE.server ? "Fetched from my server" : "Fetched from storage", filled: "Fetched, then saved", expired: "Old copy replaced", reval: "Saved copy checked", pass: "No saved copy" };
   const rows = [["Data center" + (trip.sample ? " (stand-in)" : ""), trip.place ? [trip.place.city, country()].filter(Boolean).join(", ") : trip.code], ["Round trip" + (trip.sample ? " (stand-in)" : ""), ms(trip.rtt)]];
   if (trip.network) rows.push(["Your network", trip.network]);
@@ -143,13 +148,12 @@ function findEdge(g, cv, b, box, d) {
   return best;
 }
 /* ---------- the whole screen, for the loupe ---------- */
-// The browser draws the menu, the sentences, the button and the band of colour, so the loupe can't see them. This paints a copy of them, each letter
+// The browser draws the menu, the sentences, the bar and the button, so the loupe can't see them. This paints a copy of them, each letter
 // where the browser put it. Under the glass the real ones are cut away (see hole), so only the magnified copy shows.
 let screenKey = "";
 const button = () => $("skip"), lit = () => button().matches(":hover");
 function paintInto(g, node, box, d, ox = 0, oy = 0) {
-  g.imageSmoothingEnabled = false;
-  for (const c of node.querySelectorAll("canvas")) { const b = c.getBoundingClientRect(); g.drawImage(c, (b.left - box.left) * d - ox, (b.top - box.top) * d - oy, b.width * d, b.height * d); }
+  for (const n of node.querySelectorAll(".legs i")) { const b = n.getBoundingClientRect(); g.fillStyle = getComputedStyle(n).backgroundColor; g.fillRect((b.left - box.left) * d - ox, (b.top - box.top) * d - oy, b.width * d, b.height * d); }
   const r = document.createRange(), walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
   for (let t; (t = walk.nextNode());) {
     const p = t.parentElement; if (!t.data.trim() || !p.getClientRects().length) continue;
@@ -239,12 +243,12 @@ function overlays(now) {
 }
 
 function glass(now, dt) {
-  // The loupe drifts over the name and the band of colour below it until a pointer takes hold of it.
+  // The loupe drifts over the big letters and the bar below them until a pointer takes hold of it.
   const w = stage.clientWidth, h = stage.clientHeight, d = page.d, atEnd = u > AT.screen + 1.15, box = (atEnd ? $("total") : $("name")).getBoundingClientRect(), s0 = stage.getBoundingClientRect();
   loupe.r = clamp(Math.min(w, h) * 0.16, 60, 150);
   if (now > loupe.until) {
     const s = now / 1000; loupe.tx = box.left - s0.left + box.width * (atEnd ? 0.42 : 0.5) + Math.min(box.width * 0.36, w * 0.36) * Math.sin(s * 0.33 + (atEnd ? 1 : 0.4));
-    const band = (atEnd ? $("end") : $("foot")).querySelector(".hues").getBoundingClientRect(), high = box.top + box.height * 0.4, low = band.top + band.height * 0.6; // from the letters down to the colour and back
+    const bar = (atEnd ? $("end") : $("foot")).querySelector(".legs div").getBoundingClientRect(), high = box.top + box.height * 0.4, low = bar.top + bar.height / 2; // from the letters down to the bar and back
     loupe.ty = (high + low) / 2 - s0.top + ((low - high) / 2) * Math.sin(s * 0.55);
     if (w <= 860 && !atEnd) loupe.tx = w * (0.55 + 0.28 * Math.sin(s * 0.41));
   }
@@ -378,7 +382,6 @@ async function setGoal() {
 }
 
 async function start() {
-  document.querySelectorAll(".hues").forEach(hues);
   const COLORS = ["var(--red)", "var(--green)", "var(--blue)"];
   $("prs").replaceChildren(...Array.from({ length: 13 }, (_, i) => { const a = el("a"); a.style.cssText = `--c:${COLORS[i % 3]};--n:${i}`; return a; }));
   $("mail").replaceChildren(...[..."daniel@serpa.dev"].map((c) => el("i", { textContent: c })));
@@ -391,7 +394,7 @@ async function start() {
   await painted();
   readTimings(); goTo("YYZ"); if (trip.rtt == null) trip.rtt = 12;
   entrances();
-  chase($("pad"), lateBy); wait($("waits"), $("again")); edges();
+  chase($("pad"), lateBy); wait($("waits"), $("again")); soiree(); edges();
 
   try { movie = createFilm(canvas); } catch (e) { movie = null; }
   if (movie && movie.soft) calm = true;

@@ -15,14 +15,15 @@ My personal site. It opens on a white page with my name on it, and scrolling goe
 - `public/maps/`: the roads and water around each of the 314 cities, about 30 KB each. The page loads one, for the data center that answered.
 - `public/cables.json`: 145 undersea cable systems and where they come ashore.
 - `public/zones.js`: roughly where each time zone is, from the public-domain tz database.
-- `public/demos.js`: the lights that chase the pointer, the CIBC loading screens (played at real speed), the edges between sections, and the band of colour under the magnifying glass.
+- `public/demos.js`: the lights that chase the pointer, the CIBC loading screens (played at real speed), and the edges between sections.
+- `public/soiree.js`: the two demos in the Soiree section, searching a gallery and scoring a shot. Their numbers and photos are in `public/soiree/`.
 - `public/world.json`: land outlines and big lakes for the map.
 - `public/preview.jpg`: the picture that shows when someone shares a link to the site.
 - `public/favicon.svg`, `public/favicon.ico` and `public/apple-touch-icon.png`: the site's icon.
 - `public/robots.txt` and `public/sitemap.xml`: for search engines. Cloudflare adds its own rules about AI crawlers above the ones in `robots.txt`.
 - `public/soiree.webp`: a screenshot of Soiree's sample wedding.
 - `worker/index.js`: a small Worker. It answers `/edge-info` with the visitor's network name and Cloudflare's connection figures, and serves everything else from `public/`.
-- `tools/`: the scripts that make the map data (see below). The site doesn't need them to run.
+- `tools/`: the scripts that make the map data and record the Soiree answers (see below). The site doesn't need them to run.
 - `wrangler.jsonc`: the Worker's settings.
 - `test/worker.test.mjs`: checks what `/edge-info` returns. Run it with `node test/worker.test.mjs`.
 
@@ -54,6 +55,17 @@ node tools/build-cables.mjs
 - **Undersea cables:** the third makes `public/cables.json` from the table inside it. The cables and the towns they land in are real, put together from public descriptions. Exact paths aren't published, so the script works out a plausible one through open water.
 
 Street maps by [OpenFreeMap](https://openfreemap.org) © [OpenMapTiles](https://www.openmaptiles.org/), with data from [OpenStreetMap](https://www.openstreetmap.org/copyright). The files in `public/maps/` and the lakes in `public/world.json` are available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).
+
+## Soiree's answers
+
+```
+pip install pillow
+GEMINI_API_KEY=... python tools/build-soiree.py
+```
+
+The two Soiree demos show real answers from the models Soiree uses, recorded once about 28 photos of a sample wedding. This script asks the models and writes `public/soiree/`: the photos, and `answers.json` with every similarity and score. The page only reads those files, so visitors never call a model and the key stays off the site. Run it again when Soiree changes its models, its questions or its cutoff. The weights that turn the scores into one number are in `public/soiree.js`, copied from Soiree's `PhotoAssessment.java`.
+
+The photos are by [Samuel Cruz](https://unsplash.com/@fotografosamuelcruz), under the [Unsplash License](https://unsplash.com/license).
 
 ## Deploy
 
