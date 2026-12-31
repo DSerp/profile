@@ -460,13 +460,18 @@ float wires(vec2 q,float r,float x,float n,float m,float turn,float cut,out floa
   float a=atan(q.y,q.x)+turn*x,k=floor(a*n/TAU+.5);a-=k*TAU/n;id=mod(k,n);
   return max((length(vec2(r*cos(a)-m,r*sin(a)))-m*sin(3.14159/n)*.985)*kw,(x-cut-.20*hash(vec2(id,n)))*kb);
 }
+const float YARNS=46.;
+float yarn(vec2 q,float x){return (atan(q.y,q.x)+.95*x)*YARNS/TAU;}   // which strand of yarn, and how far across it
 float map(vec3 p){
-  vec2 q=p.yz-sway(p.x);float r=length(q),x=p.x,id,d=max((r-1.46)*kr,(x-X0)*kb),e;what=1.;which=0.;
+  vec2 q=p.yz-sway(p.x);float r=length(q),x=p.x,id,d,e,ra=r-1.46,cut=X0;what=1.;which=0.;
+  if(abs(ra)<.10&&x<X0+.25){float y=yarn(q,x),f=fract(y)-.5;ra+=.10*f*f;cut+=.09*(hash(vec2(mod(floor(y),YARNS),5.))-.5);}   // round strands, cut a little unevenly
+  d=max(ra*kr,(x-cut)*kb);
   if(x<X1+.6||r>1.5){e=wires(q,r,x,22.,1.15,.55,X1,id);if(e<d){d=e;what=2.;which=id;}}
   e=max((r-.97)*kr,(x-X2)*kb);if(e<d){d=e;what=3.;}
   e=max((r-.66)*kr,(x-X3)*kb);if(e<d){d=e;what=4.;}
   if(x<X4+.6||r>.8){e=wires(q,r,x,12.,.52,-.75,X4,id);if(e<d){d=e;what=5.;which=id;}}
-  e=max((abs(r-.352)-.018)*kr,(x-X5)*kb);if(e<d){d=e;what=6.;}
+  e=max((abs(r-.352)-.018)*kr,(x-X5)*kb);if(e<d){d=e;what=6.;which=0.;}
+  e=max((r-.336)*kr,(x-X5+.05)*kb);if(e<d){d=e;what=6.;which=1.;}                                        // the jelly the tube is filled with
   float s=spread(x),near=max((r-.36-.68*s)*kr,(X5-.7-x)*kf);
   if(near>.12){if(near<d){d=near;what=0.;}return d;}
   for(int i=0;i<12+HOLD;i++){float k=float(i);float l=length(q-fiber(k,x,s)),end=x-tip(k);e=min(max((l-.040)*kr,end*kb),max((l-RF)*kr,(end+BARE)*kb));if(e<d){d=e;what=7.;which=k;}}
@@ -485,20 +490,39 @@ vec3 studio(vec3 d,float soft){
   return c*smoothstep(1.02,.55,abs(d.x))+vec3(.016,.020,.030)*(1.3+d.y);
 }
 const vec3 COAT[12]=vec3[12](vec3(.80,.03,.02),vec3(.02,.13,.85),vec3(1.,.25,.015),vec3(.02,.42,.10),vec3(.22,.085,.03),vec3(.18,.20,.24),vec3(.72,.73,.72),vec3(.015,.015,.02),vec3(.95,.54,.015),vec3(.22,.05,.50),vec3(.85,.20,.32),vec3(.03,.50,.55));
-vec4 look(vec3 rd){
+float seen=44.;                                      // how far the last look went before it met something
+// Light leaving the lit fiber's end spreads into the water as a faint cone
+vec3 beam(vec3 rd){
+  float hero=Q.y>0.?0.:1.,on=Q.y>0.?smoothstep(-.6,.2,Q.x-Q.z):1.;if(on<=0.)return vec3(0.);
+  vec3 o=vec3(Q.z,sway(Q.z)+fiber(hero,Q.z)),a=normalize(vec3(.1,sway(Q.z+.05)+fiber(hero,Q.z+.05)-sway(Q.z-.05)-fiber(hero,Q.z-.05))),w=C-o;
+  float b=dot(rd,a),k=max(1e-4,1.-b*b),s=max(0.,(dot(a,w)-b*dot(rd,w))/k),t=dot(o+a*s-C,rd);if(t<0.||t>seen)return vec3(0.);
+  vec3 q=C+rd*t-o-a*s;float wide=.035+.20*s;
+  return (H+vec3(.10,.08,.06))*on*(.75+.25*packet(Q.z))*.015/wide*exp(-dot(q,q)/(wide*wide)*1.6)*exp(-s*.95)*smoothstep(0.,.025,s)*smoothstep(.10,.80,k);
+}
+vec4 look(vec3 rd){seen=44.;
   float hero=Q.y>0.?0.:1.,fpk=1./(1.9*min(R.y,R.x*1.3));
-  vec3 col=mix(vec3(.004,.005,.009),vec3(.016,.020,.034),smoothstep(-.5,.6,rd.y));
-  for(int j=0;j<2+HOLD;j++){float z=j==0?9.:15.;vec2 g=vec2(atan(rd.x,rd.z),rd.y)*z+float(j)*40.,i=floor(g),f=fract(g)-.5-(vec2(hash(i+3.),hash(i+4.))-.5)*.4;float h=hash(i+9.),q=length(f)/(.16+.12*hash(i+6.));  // far lamps, already as wide as the lens would blur them
-    col+=mix(vec3(.42,.62,1.),vec3(1.,.58,.28),step(.45,hash(i+12.)))*step(.85,h)*smoothstep(1.04,.96,q)*(.55+.45*smoothstep(.5,1.,q))*(.04+.17*pow(hash(i+21.),2.));}
+  // deep water: a little light from far above, and specks drifting in it, already as wide as the lens would blur them
+  float az=atan(rd.x,rd.z),ray=vn(vec2(az*5.+rd.y*1.6,T*.05))*.6+vn(vec2(az*13.+rd.y*3.,T*.08+7.))*.4;
+  vec3 col=mix(vec3(.002,.005,.011),vec3(.009,.036,.060),smoothstep(-.50,.55,rd.y))+vec3(.016,.066,.092)*smoothstep(-.30,.60,rd.y)*smoothstep(.40,.80,ray);
+  for(int j=0;j<3+HOLD;j++){float f=float(j),z=j==0?8.:j==1?15.:27.;vec2 g=vec2(az,asin(clamp(rd.y,-1.,1.)))*z+f*40.+vec2(T*.05*(f-.7),T*.035),i=floor(g),c=fract(g)-.5-(vec2(hash(i+3.),hash(i+4.))-.5)*.5;c.x*=sqrt(1.-rd.y*rd.y);
+    float h=hash(i+9.),q=length(c)/(.07+.15*hash(i+6.));
+    col+=mix(vec3(.30,.62,.80),mix(H,vec3(1.,.72,.50),.6),step(.72,hash(i+12.)))*step(.80,h)*smoothstep(1.10,.86,q)*(.62+.38*smoothstep(.4,1.,q))*(.008+.10*pow(hash(i+21.),4.));}
   // nothing is further than 1.8 from the x axis
   float a2=dot(rd.yz,rd.yz),b2=dot(C.yz,rd.yz),h2=b2*b2-a2*(dot(C.yz,C.yz)-3.24);if(h2<0.)return vec4(col,.10);
   float t=max(.004,(-b2-sqrt(h2))/a2),far=min(44.,(-b2+sqrt(h2))/a2),d=0.;bool hit=false;vec3 p;pace(rd);
   for(int i=0;i<80;i++){p=C+rd*t;d=map(p);if(d<.0008*t){hit=true;break;}t+=d*.94;if(t>far||(p.x>Q.z+.1&&rd.x>0.))break;}
-  if(!hit)return vec4(col,.10);
-  kr=kw=kb=kf=1.;float m=what,id=which,fp=t*fpk;vec2 q=p.yz-sway(p.x);float r=length(q);
-  vec3 n=vec3(0.);
-  if(m>6.5){vec2 l=q-fiber(id,p.x);float rl=length(l);l/=max(rl,1e-6);float end=p.x-tip(id);n=end>rl-.044||(rl>.043&&end+BARE>rl-RF-.002)?vec3(1.,0.,0.):normalize(vec3(-dot(l,(sway(p.x+.05)+fiber(id,p.x+.05)-sway(p.x-.05)-fiber(id,p.x-.05))*10.),l));}
-  else for(int i=0;i<4+HOLD;i++){vec3 e=(vec3(float(((i+3)>>1)&1),float((i>>1)&1),float(i&1))*2.-1.)*.5773;n+=e*map(p+e*max(.0012,fp));}n=normalize(n);
+  if(!hit&&d>.010*max(0.,t-.8))return vec4(col,.10);             // a ray that only skims a surface can run out of steps just above it
+  seen=t;kr=kw=kb=kf=1.;float m=what,id=which,fp=t*fpk;vec2 q=p.yz-sway(p.x);float r=length(q);
+  // Which way the surface faces, worked out from its shape. l: from the middle of the wire, fiber or cable. w: that thing's radius.
+  vec2 bend=(sway(p.x+.05)-sway(p.x-.05))*10.,l=q,turn=vec2(0.);float w=m<1.5?1.46:m<3.5?.97:m<4.5?.66:.370,cutx=m<1.5?X0:m<3.5?X2:m<4.5?X3:X5,crease=1.;
+  if(m>1.5&&m<2.5||m>4.5&&m<5.5){bool big=m<3.;float N=big?22.:12.,mid=big?1.15:.52,tw=big?.55:-.75,a=id*TAU/N-tw*p.x;vec2 e=vec2(cos(a),sin(a));
+    l=q-mid*e;w=mid*sin(3.14159/N)*.985;turn=mid*tw*vec2(e.y,-e.x);cutx=(big?X1:X4)+.20*hash(vec2(id,N));crease=dot(normalize(l+1e-6),e);}
+  if(m>6.5){l=q-fiber(id,p.x);w=thick(id,p.x);turn=(fiber(id,p.x+.05)-fiber(id,p.x-.05))*10.;cutx=p.x>tip(id)-BARE-.004?tip(id):tip(id)-BARE;}
+  if(m>5.5&&m<6.5&&id>.5){cutx=X5-.05;w=.336;}
+  float rl=length(l),inner=m>5.5&&m<6.5&&id<.5&&r<.350?-1.:1.;vec2 lr=l/max(rl,1e-6);
+  vec3 side=normalize(vec3(-dot(lr,bend+turn),lr)*inner);float over=p.x-cutx,rim=rl-w-(m>6.5?.004:0.);
+  vec3 n=over>rim?vec3(1.,0.,0.):side;
+  {float edge=over>rim?-rim:-over,bev=m<1.5||m>6.5?0.:.016;n=normalize(mix(n,normalize(side+vec3(1.,0.,0.)),step(1e-4,bev)*smoothstep(bev+1e-5,bev*.25,edge)*step(0.,inner)*step(-.05,edge)*.9));}   // cut edges are a little worn, and catch the light
   float nv=sat(-dot(n,rd)),fr=pow(1.-nv,4.),key=sat(dot(n,normalize(vec3(.12,.80,-.60)))),fill=sat(dot(n,normalize(vec3(.35,-.45,-.80)))),cut=smoothstep(.55,.85,n.x);
   vec3 rr=reflect(rd,n);
   // shade where a layer meets the one it comes out of
@@ -511,43 +535,51 @@ vec4 look(vec3 rd){
   vec3 mir=vec3(0.);{float l=max(dot(rr.yz,rr.yz),.004),k=dot(hv,rr.yz)/l,x=p.x+rr.x*k,o=abs(hv.x*rr.z-hv.y*rr.y)/sqrt(l);if(k>0.&&x>X5&&x<Q.z)mir=H*lit(x)*packet(x)*(.0030/(.0030+o*o))*.9/(1.+k*.6);}
   // The slow parts, noise and lamps, are each written once and fed by whichever surface was hit. It keeps the shader quick to compile.
   vec3 low=normalize(vec3(.12,.80,-.60));float an=atan(q.y,q.x),k=hash(vec2(id,m)),soft=sat(dot(n,low)*.7+.3);
-  float ya=(an+.95*p.x)*46./TAU,yw=fract(ya)-.5,yn=mod(floor(ya),46.);                                          // the yarn: across one strand, and which
-  vec2 l=vec2(0.),g0=vec2(p.x*2.3+k*40.,k*9.),g1=vec2(0.);float rl=0.,w=1.,on=0.,bare=0.,end=0.,kin=0.;
+  float steel=m>1.5&&m<2.5||m>4.5&&m<5.5?1.:0.,ya=yarn(q,p.x),yw=fract(ya)-.5,yn=mod(floor(ya),YARNS);                                          // the yarn: across one strand, and which
+  vec2 g0=vec2(p.x*2.3+k*40.,k*9.),g1=vec2(0.);float on=0.,bare=0.,end=0.,kin=0.;
   if(m<1.5){g0=vec2(yw*13.+yn*7.,p.x*5.+yn*3.);g1=vec2(yw*31.+yn*3.,p.x*11.);}
   else if(m>3.5&&m<4.5)g0=vec2(p.x*1.7,an*70.);
+  else if(steel>.5){g0=vec2(p.x*9.+k*40.,atan(l.y,l.x)*2.5+k*9.);g1=vec2(p.x*2.2+k*70.,atan(l.y,l.x)*26.);}
+  else if(m<3.5){g0=vec2(p.x*1.3,an*3.);g1=vec2(p.x*90.,an*2.);}
   else if(m>6.5){
-    l=q-fiber(id,p.x);rl=length(l);w=thick(id,p.x);on=id==hero?1.:0.;bare=step(tip(id)-BARE,p.x);end=cut>.5&&p.x>tip(id)-.02?1.:0.;kin=hash(vec2(id,3.));
+    on=id==hero?1.:0.;bare=step(tip(id)-BARE,p.x);end=cut>.5&&p.x>tip(id)-.02?1.:0.;kin=hash(vec2(id,3.));
     g0=end>.5?l*330.+vec2(T*.7,0.):vec2(p.x*60.+id*9.,atan(l.x,l.y)*9.);g1=l*760.-T*.5;
   }
   float v0=0.,v1=0.,grit=0.,fine=0.;
   for(int i=0;i<5+HOLD;i++){float v=vn(i==0?g0:i==1?g1:i==2?vec2(p.x*7.,an*9.):i==3?p.xy*60.:p.xz*140.);if(i==0)v0=v;else if(i==1)v1=v;else if(i==2)grit=v;else fine+=v*(i==3?.6:.4);}
-  float strand=v0*.6+v1*.4,groove=smoothstep(.5,.30,abs(yw)),steel=m<2.5||(m>4.5&&m<5.5)?1.:0.;
+  float strand=v0*.6+v1*.4,groove=smoothstep(.5,.30,abs(yw));
   float rough=m<1.5?.45:steel>.5?(m<3.?.16:.10)+.10*grit:m<3.5?.12:m<4.5?.09+.10*v0:m<6.5?.05:.03;
-  vec3 nn=m<1.5?normalize(n+normalize(vec3(.35,-q.y/r,q.x/r))*(yw*1.25+(strand-.5)*.55)*(1.-cut)):n;
+  vec3 nn=m<1.5?normalize(n+normalize(vec3(.35,-q.y/r,q.x/r))*(yw*1.5+(strand-.5)*.60)*(1.-cut)):steel>.5?normalize(n+vec3(.0,-lr.y,lr.x)*(v1-.5)*.16+vec3((v0-.5)*.10,0.,0.)):m>3.5&&m<4.5?normalize(n+vec3(0.,-lr.y,lr.x)*(v0-.5)*.09+vec3((grit-.5)*.05,0.,0.)):n;
   // through a fiber: the ray bends going in and again going out. off: how far from the middle it passes, 0 to 1
   vec3 rf=refract(rd,n,1./1.46);float ry=max(dot(rf.yz,rf.yz),.02),off=abs(l.x*rf.z-l.y*rf.y)/sqrt(ry)/w;
   vec2 l2=l-rf.yz*2.*dot(l,rf.yz)/ry;vec3 sh=vec3(0.),thru=sh;
   for(int i=0;i<2+HOLD;i++){if(i==1&&m<6.5)break;vec3 c=studio(i==0?reflect(rd,nn):normalize(rf+vec3(0.,normalize(l2+1e-5)*.35)),i==0?rough:.10);if(i==0)sh=c;else thru=c;}
   float pulse=lit(p.x)*packet(p.x),blur=clamp((t-B.x)/t*B.y,-1.,1.),shine=.8;vec3 face=vec3(0.);
   if(m<1.5){                                         // yarn soaked in tar, with a yellow stripe
-    vec3 base=mix(vec3(.014,.014,.016),vec3(.60,.36,.015),step(yn,2.5))*(.45+.9*strand);shine=.03;
-    col=base*(sat(dot(nn,low))*1.5+fill*.35+.10)*mix(.25,1.,groove)+sh*(.035+.16*fr)*mix(.3,1.,groove)*(.5+strand);
-    face=vec3(.020,.020,.022)*(.4+1.3*fine)*(.5+key);
-  }else if(steel>.5){                                // steel wires, galvanized
-    vec3 tint=m<3.?vec3(.60,.64,.70):vec3(.70,.71,.74);shine=m<3.?.55:.8;
-    col=tint*(.82+.30*k)*(sh*(.80+.35*fine)+vec3(.030,.034,.042)*(key+.35*fill+.3))*(.75+.5*smoothstep(.25,.75,v0*.6+grit*.4));
-    face=tint*(.16+.30*fine)*(.35+key+.5*fill);
+    float wet=smoothstep(.45,.75,grit);vec3 base=mix(vec3(.011,.011,.013),vec3(.66,.38,.012),step(yn,2.5))*(.35+1.1*strand);shine=.03;
+    col=base*(sat(dot(nn,low))*1.6+fill*.4+.12)*mix(.18,1.,groove)+sh*(.075+.10*wet+.20*fr)*mix(.10,1.,groove)*(.25+1.3*strand);
+    face=mix(vec3(.022,.021,.022),vec3(.34,.20,.02),step(yn,2.5))*(.3+1.6*fine)*(.5+key)*(.5+.7*smoothstep(.5,.3,abs(yw)));
+  }else if(steel>.5){                                // steel wires, galvanized, with tar left in the gaps between them
+    vec3 tint=m<3.?vec3(.60,.64,.70):vec3(.72,.73,.76);shine=m<3.?.55:.8;float tar=m<3.?smoothstep(.34,.06,crease+(grit-.5)*.55):smoothstep(.30,.05,crease);
+    float flake=.80+.40*floor(v0*4.)*.33;             // zinc sets in flakes
+    col=tint*(.82+.30*k)*(sh*(.72+.35*fine)*flake+vec3(.030,.034,.042)*(key+.35*fill+.3))*(.80+.3*smoothstep(.25,.75,grit))*smoothstep(-.35,.55,crease);
+    col=mix(col,vec3(.012,.011,.011)*(.5+key+fill)+sh*.07,tar*.92);
+    face=tint*(.13+.30*fine)*(.40+key+.6*fill)*(.80+.25*sin(dot(p.yz,vec2(70.,30.))+k*30.)*sat(1.5-fp*120.));   // sawn across
   }else if(m<3.5){                                   // polyethylene: milky, so light goes a little way in
-    vec3 base=vec3(.74,.77,.78);shine=.12;
-    col=base*(.05+.40*soft+.10*fill)*(.94+.10*grit)+sh*(.05+.60*fr)+base*vec3(.8,.9,1.)*.05*pow(1.-nv,2.);
-    face=base*(.13+.22*key+.18*fill)*(.9+.2*fine);
-  }else if(m<4.5){                                   // copper, with the seam where the tape was closed
-    vec3 tint=vec3(.98,.47,.26);shine=.75;
-    col=(tint*(sh*(.85+.25*v0)+vec3(.075,.050,.040)*(key+.5*fill+.25))+tint*fr*.10)*(1.-.35*smoothstep(.030,.010,abs(an+1.05)));
-    face=tint*(.18+.42*key+.40*fill)*(.75+.5*fine);
+    vec3 base=vec3(.74,.77,.78);shine=.14;float thin=exp(-max(0.,-over)*5.);
+    col=base*(.045+.36*soft+.10*fill)*(.90+.14*grit)*(.96+.08*v1)+sh*(.06+.60*fr)*(.8+.4*v0)+base*vec3(.8,.9,1.)*.05*pow(1.-nv,2.);
+    col+=base*vec3(1.,.80,.62)*.10*thin*soft;          // copper shows warm through the end of it
+    face=base*(.13+.22*key+.18*fill)*(.86+.2*fine+.10*sin(r*160.))+vec3(.30,.13,.06)*smoothstep(.86,.66,r)*.35;
+  }else if(m<4.5){                                   // copper, drawn into a tube, with the seam where the tape was closed
+    float worn=smoothstep(.40,.85,grit*.6+v0*.4);vec3 tint=mix(vec3(.98,.47,.26),vec3(.62,.25,.13),worn*.6);shine=.75;
+    float seam=abs(an+1.05);
+    col=(tint*(sh*(.72+.55*v0)*(1.-.35*worn)+vec3(.075,.050,.040)*(key+.5*fill+.25))+tint*fr*.10)*(1.-.55*smoothstep(.022,.006,seam))+tint*sh*.35*smoothstep(.02,.0,abs(seam-.034));
+    face=vec3(.98,.47,.26)*(.18+.42*key+.40*fill)*(.70+.5*fine);
   }else if(m<6.5){                                   // the steel tube, and the light inside it
-    vec3 tint=vec3(.74,.76,.80);col=r<.345?vec3(.012,.014,.020)+H*lit(p.x)*.10*open:tint*(sh+vec3(.022,.026,.034)*(key+.4*fill+.3));
-    face=r<.334?col:tint*(.22+.5*key+.4*fill);
+    vec3 tint=vec3(.74,.76,.80);bool in1=id>.5||r<.345;
+    vec3 jelly=vec3(.060,.052,.036)*(.5+key+fill)+studio(reflect(rd,normalize(n+vec3(0.,vn(q*22.)-.5,vn(q*22.+9.)-.5)*.5)),.10)*.20+H*lit(p.x)*open*.030/(.020+hd);
+    col=in1?jelly:tint*(sh*(.80+.35*fine)*(.92+.14*sin(p.x*150.)*sin(p.x*61.))+vec3(.022,.026,.034)*(key+.4*fill+.3));
+    face=in1?jelly:tint*(.22+.5*key+.4*fill);
   }else{
     vec3 coat=COAT[int(id)];
     if(end>.5){                                      // a fiber's polished end. Laser light always lands grainy
@@ -556,8 +588,8 @@ vec4 look(vec3 rd){
       col+=(H*(1.+2.4*exp(-u*6.3))+vec3(1.,.80,.68)*exp(-u*17.)*2.6)*grain*core*go*(1.05+.2*sin(T*5.))+H*go*.35*smoothstep(w,c,rl);
       col+=mix(coat*1.4,vec3(.8),.25)*core*(1.-on)*pow(.5+.5*sin(T*(.8+1.7*kin)+kin*50.),6.)*.7+H*.10*(1.-on)*lit(Q.z-.5)*.02/(.02+hd);
     }else{                                           // its side: dyed and a little see-through, then bare glass with the core showing
-      vec3 glass=thru*vec3(.80,.92,1.)*.34*(.3+.7*nv)+vec3(.25,.34,.5)*.10*smoothstep(.10,0.,abs(off-.56));
-      col=mix(coat*(.020+.30*pow(soft,1.5)+.08*fill)+coat*thru*.42,glass,bare);
+      vec3 glass=(col*1.2+thru*thru*.10+vec3(.004,.007,.012))*(.35+.65*nv)+vec3(.42,.60,.85)*(.55*pow(sat(off*1.46),9.)*(.25+soft)+.09*smoothstep(.06,.01,abs(off-.12))*(.4+soft));
+      col=mix(coat*(.020+.34*pow(soft,1.5)+.10*fill)+coat*thru*.50,glass,bare);
       if(on>.5){
         float c=exp(-off*off*mix(2.4,9.,bare)),hot=exp(-off*off*mix(26.,42.,bare)),pk=mix(1.5*(1.-exp(-pulse/1.5)),pulse,bare);
         col=mix(col,col*.30,sat(pulse*1.6))+(H*c*(.85+.45*bare)+mix(H,vec3(1.,.90,.84),.62)*hot*mix(smoothstep(.02,.7,ry),1.,bare)*1.15)*pk;
@@ -565,8 +597,8 @@ vec4 look(vec3 rd){
         float x=p.x*.16*(kin>.5?1.:-1.)-T*(.16+.22*kin)+kin*50.,f=fract(x)-.5,go=step(.45,hash(vec2(floor(x),kin*99.)));   // now and then, someone else's
         col+=mix(coat,vec3(.9),.15)*go*(exp(-f*f*160.)*1.1+exp(-f*f*24.)*.16)*exp(-off*off*3.)*(.4+.6*bare)+glow*(coat+.08)*1.2+mir*(.06+.5*fr);
       }
-      float rim=smoothstep(tip(id)-BARE-.03,tip(id)-BARE-.028,p.x)*(1.-bare);
-      col=(col+coat*rim*.2+sh*(.05+.70*fr))*mix(.30,1.,smoothstep(-.10,.45,gap))+vec3(.7,.8,1.)*smoothstep(.95,.99,v0)*.05*(.3+n.y);
+      float ring=smoothstep(tip(id)-BARE-.03,tip(id)-BARE-.028,p.x)*(1.-bare);
+      col=(col+coat*ring*.2+sh*(.06+.75*fr))*mix(.30,1.,smoothstep(-.10,.45,gap))+vec3(.7,.8,1.)*smoothstep(.95,.99,v0)*.05*(.3+n.y);
     }
   }
   if(m<6.5)col=mix(col,face,cut)*ao+glow*(m<1.5?.05:m<3.5&&m>2.5?.8:m>3.5&&m<4.5?.5:.45)+mir*shine;
@@ -575,7 +607,7 @@ vec4 look(vec3 rd){
 }
 void main(){                                         // two looks per pixel, one above the other: the cable lies flat, so that is where edges step
   vec2 uv=(vUv-.5)*R,h=vec2(0.,.25);float k=1./min(R.y,R.x*1.3);
-  vec4 c=vec4(0.);for(int i=0;i<2+HOLD;i++)c+=look(aim((uv+(i==0?h:-h))*k,1.9))*.5;O=vec4(c.rgb,.5+.5*c.a);
+  vec4 c=vec4(0.);for(int i=0;i<2+HOLD;i++){vec3 d=aim((uv+(i==0?h:-h))*k,1.9);c+=(look(d)+vec4(beam(d),0.))*.5;}O=vec4(c.rgb,.5+.5*c.a);
 }`;
 
 /* A lens, for scenes that say how far out of focus each point is. Bright points open into discs, as they do in a camera. */
