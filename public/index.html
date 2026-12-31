@@ -41,7 +41,7 @@
 :root{
   color-scheme:light;
   --paper:#fff;--ink:#0b0b0d;--soft:#55565c;--black:#060607;--on-black:#f4f4f5;--soft-black:#a9abb3;
-  --red:#ff2b12;--green:#00d45a;--blue:#1733f0;--sky:#5b7bff;
+  --red:#ff2b12;--green:#00d45a;--blue:#1733f0;--sky:#5b7bff;--amber:#ffc400;
   --face:"Instrument Sans","Stand-in",system-ui,-apple-system,"Segoe UI",sans-serif;
   --m:clamp(16px,2.2vw,36px);--gap:clamp(112px,15vw,220px);
   --small:clamp(.875rem,.85rem + .1vw,.9375rem);--body:clamp(1.0625rem,1rem + .25vw,1.1875rem);--lead:clamp(1.25rem,1.05rem + .85vw,1.75rem);--head:clamp(2.75rem,1.2rem + 6.2vw,7rem);
@@ -84,6 +84,18 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .name{position:relative;z-index:2;align-self:center;padding-inline:var(--m);font-size:min(calc((100vw - 2*var(--m))/5.5),70svh);margin-left:-.045em}
 .foot{position:relative;z-index:2;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px var(--m);align-items:end;padding:0 var(--m) calc(clamp(20px,3vw,36px) + env(safe-area-inset-bottom))}
 .foot .lead{max-width:21em}
+/* the page's load time, to scale. The wf list near the end tells the same story in full, in the same colours */
+.legs{grid-column:1/-1;display:grid;gap:10px;font-size:var(--small);line-height:1.3}
+.legs div{display:flex;height:clamp(18px,4svh,36px);background:#f0f1f3}
+.legs i{background:var(--c)}
+.legs div i{flex:var(--g,0) 1 0;min-width:3px}
+.legs ul{display:flex;flex-wrap:wrap;gap:4px 28px}
+.legs li{display:flex;gap:.45em;align-items:center;white-space:nowrap}
+.legs li i{width:12px;height:12px}
+.legs b{font-weight:600;font-variant-numeric:tabular-nums}
+.legs :is(li,.legs>div>i):nth-child(1){--c:var(--red)}.legs :is(li,.legs>div>i):nth-child(2){--c:var(--green)}.legs :is(li,.legs>div>i):nth-child(3){--c:var(--blue)}.legs :is(li,.legs>div>i):nth-child(4){--c:var(--amber)}
+@media(max-width:860px){.legs ul{display:grid;grid-template-columns:repeat(2,auto);justify-content:start;gap:4px clamp(12px,6vw,28px)}}
+@media(max-height:560px) and (orientation:landscape){.legs{grid-template-columns:minmax(0,1fr) auto;gap:18px;align-items:center}.legs ul{display:flex;gap:14px}}
 .foot .take{justify-self:end;max-width:25em;display:grid;gap:14px}
 .acts{display:flex;flex-wrap:wrap;align-items:center;gap:6px 24px}
 #begin{justify-content:center;gap:.6em;min-height:68px;padding:0 30px;font-size:clamp(1.1875rem,1.05rem + .5vw,1.5rem);letter-spacing:-.015em}
@@ -98,6 +110,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .live .stage{-webkit-user-select:none;user-select:none}
 .live .foot{padding-bottom:calc(clamp(20px,3vw,36px) + var(--bar) + env(safe-area-inset-bottom))}
 .live.drawn .mono{color:transparent}
+/* so the loupe's shadow, which the film draws, falls on these too */
+.live #foot,.live #end{mix-blend-mode:multiply}
 .live .top{color:#fff}
 .light .top,.light .cap,.light .clock{mix-blend-mode:difference}
 .away{visibility:hidden}
@@ -278,7 +292,7 @@ select{font:inherit;font-size:1rem;color:var(--ink);width:min(100%,26rem);height
 .links a,.links button{min-height:44px;display:inline-flex;align-items:center;font-weight:600;text-decoration:underline;text-underline-offset:.22em;text-decoration-thickness:.07em}
 
 /* without a script: no empty boxes, no buttons that do nothing */
-html:not(.js) :is(.pad,#again,#trip,.needs-js,a[href="#trip"]){display:none}
+html:not(.js) :is(.legs,.pad,#again,#trip,.needs-js,a[href="#trip"]){display:none}
 html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
 
 /* entrances: only when the script is running, and only once */
@@ -320,11 +334,12 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
 }
 /* the narrowest phones have room for one: Work is in the menu there too */
 @media(max-width:359px){.acts .quiet{display:none}}
+@media(max-width:359px) and (orientation:portrait){.foot,.foot .take{row-gap:10px}.legs{gap:6px;font-size:.8125rem}.legs ul{gap:2px 14px}}
 /* short and wide, like a phone on its side: the name on one line, and the words below it side by side. The name gets the height the rest leaves */
 @media(max-height:560px) and (orientation:landscape){
   :root{--m:max(clamp(16px,2.2vw,36px),env(safe-area-inset-left),env(safe-area-inset-right))} /* clear of the camera cutout */
   .top{padding-block:calc(4px + env(safe-area-inset-top)) 4px}
-  .name{font-size:min(calc((100vw - 2*var(--m))/5.5),calc(100svh - 194px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));padding-bottom:.17em}
+  .name{font-size:min(calc((100vw - 2*var(--m))/5.5),calc(100svh - 237px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));padding-bottom:.17em}
   .name span{display:inline-block}
   .foot{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}
   .foot .lead{font-size:1.125rem}
@@ -346,6 +361,7 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
     </header>
     <h1 class="mono name" id="name"><span>Daniel</span> <span>Serpa</span></h1>
     <div class="foot" id="foot">
+      <div class="legs"><div aria-hidden="true"><i></i><i></i><i></i><i></i></div><ul><li><i></i>Connecting <b></b></li><li><i></i>Waiting <b></b></li><li><i></i>Coming back <b></b></li><li><i></i>Drawing <b></b></li></ul></div>
       <p class="lead">Senior software engineer in Toronto.</p>
       <div class="take">
         <p id="took">This page reached you as light, through glass fiber.</p>
@@ -364,6 +380,7 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
       <div class="gap"></div>
       <h2 class="mono" id="total"><span>0 ms</span></h2>
       <div class="foot">
+        <div class="legs"><div aria-hidden="true"><i></i><i></i><i></i><i></i></div><ul><li><i></i>Connecting <b></b></li><li><i></i>Waiting <b></b></li><li><i></i>Coming back <b></b></li><li><i></i>Drawing <b></b></li></ul></div>
         <p class="lead">That's how long it took from your click to this page.</p>
         <div class="take"><p>That was the whole trip. Next, a few things I've built.</p></div>
       </div>
