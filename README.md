@@ -26,6 +26,7 @@ My personal site. It opens on a white page with my name on it, and scrolling goe
 - `tools/`: the scripts that make the map data and record the Soiree answers (see below). The site doesn't need them to run.
 - `wrangler.jsonc`: the Worker's settings.
 - `test/worker.test.mjs`: checks what `/edge-info` returns. Run it with `node test/worker.test.mjs`.
+- `.agents/skills/`: skills for the coding agents that work on this site, linked from `.claude/skills/` for Claude Code. `apple-design` reviews and builds pages in the style of Apple's guidelines; its `SOURCE.md` says where it came from. They aren't part of the site.
 
 ## Run it locally
 
