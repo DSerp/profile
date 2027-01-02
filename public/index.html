@@ -463,7 +463,10 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
     <div class="demo">
       <div class="side">
         <h3 class="rise">Search by describing it</h3>
-        <p class="rise">Your words become 768 numbers too. Soiree multiplies them with a photo's, pair by pair, and the sum is the photo's score. Each thread is one photo, drawn through the scores it would get if Soiree asked Gemini for fewer numbers, or more. With few, the matches and the rest are tangled. Past 768 the order hardly changes. Matches end above the line, which stands 0.06 below the closest photo and never under 0.34. That rule was only tuned for 768.</p>
+        <div class="stack">
+          <p class="rise">Your words become 768 numbers too, and the photos closest to them score highest. Soiree used to show every photo that scored at least 0.34. For “mom and the bride”, that was 26 of 28 photos, and only 2 clearly show them together. Now a photo must also score within 0.06 of the best match, which leaves 3. Move the Cutoff slider toward 0.34 and watch the count climb.</p>
+          <p class="rise">Each thread is one photo, drawn through the scores it would get with fewer numbers, or more. Photos that match end above the line.</p>
+        </div>
       </div>
       <fieldset class="asks rise" id="asks"><legend class="sr">Search the wedding for</legend></fieldset>
       <div class="threads" id="threads"><canvas role="img" aria-label="28 threads, one for each photo, drawn through its score at every embedding size up to the chosen one. The photos that match the search end above a line, the cutoff."></canvas><input type="range" id="size" aria-label="Embedding size"><output id="numbers" for="size" aria-live="off"></output></div>
@@ -540,7 +543,7 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
       <div class="rise"><h3>Before CIBC</h3><ul><li>I was a software developer at Tata Consultancy Services from July 2020 to November 2021, consulting for TD Bank. I consolidated customer data for the bank's master data project, and I built dashboards its executives used to make decisions.</li></ul></div>
       <div class="rise"><h3>School</h3><ul><li>DevOps certificate, University of Toronto, expected December 2026</li><li>Diploma in Computer Programming, Seneca Polytechnic, 2017 to 2019</li></ul></div>
       <div class="rise"><h3>Languages and frameworks</h3><ul><li>TypeScript, JavaScript, Java, C#, Python, Swift, SQL</li><li>Angular, Node.js, NestJS, Express, Electron, .NET, Spring Boot</li></ul></div>
-      <div class="rise"><h3>Data and cloud</h3><ul><li>MongoDB, PostgreSQL, Redis, BullMQ, Hadoop</li><li>AWS, Azure, Google Cloud, Docker, CI/CD</li></ul></div>
+      <div class="rise"><h3>Data, cloud and AI</h3><ul><li>MongoDB, PostgreSQL, Redis, BullMQ, Hadoop</li><li>AWS, Azure, Google Cloud, Docker, CI/CD</li><li>Gemini, Vertex AI, embeddings, pgvector, image classification</li></ul></div>
     </div>
 </section>
 
