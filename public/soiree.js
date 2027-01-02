@@ -185,13 +185,14 @@ function scoring({ photos, scoring: { blur, light, spoiled, rubrics } }) {
     const b = +blurry.value, l = +dark.value, a = spoiled[name][b][l], p = byName(name), q = quality(a);
     // the same blur and dimming the recorded copies had: the radius is a share of the photo's longest side
     img.style.filter = `blur(${(blur[b] * Math.max(img.clientWidth, img.clientHeight)).toFixed(2)}px) brightness(${light[l]})`;
-    for (const [k, out] of Object.entries(outs)) { out.textContent = a[k].score.toFixed(1); $("sum-" + k).style.width = (100 * WEIGHTS[k] * (a[k].score / 4) * (1 - a.junk)).toFixed(2) + "%"; }
+    // Gemini rates from 0 to 4. The page shows that as 0 to 1, like the scale beside the dots.
+    for (const [k, out] of Object.entries(outs)) { out.textContent = (a[k].score / 4).toFixed(2); $("sum-" + k).style.width = (100 * WEIGHTS[k] * (a[k].score / 4) * (1 - a.junk)).toFixed(2) + "%"; }
     const [most] = Object.entries(WEIGHTS).map(([k, w]) => [k, w * (p.answers[k].score - a[k].score)]).sort((x, y) => y[1] - x[1])[0], { levels } = a[most];
     $("why").textContent = a.junk > 0.1 ? `The model puts the chance that this was taken by accident at ${percent(a.junk)}. That share of the dots falls to the floor.` : b || l ? `${title(most)} costs it the most. ${rubrics[most][levels.indexOf(Math.max(...levels))]}` : "Blur it or darken it, and the dots fall. The faint ones show where they were.";
     fall(a, p.answers, q);
     $("junk").textContent = percent(a.junk); $("explicit").textContent = percent(a.explicit);
     $("quality").textContent = q.toFixed(2);
-    $("formula").textContent = `(1 − ${a.junk.toFixed(2)}) × (${Object.entries(WEIGHTS).map(([k, w]) => `${w} × ${a[k].score.toFixed(1)}`).join(" + ")}) ÷ 4`;
+    $("formula").textContent = `(1 − ${a.junk.toFixed(2)}) × (${Object.entries(WEIGHTS).map(([k, w]) => `${w} × ${(a[k].score / 4).toFixed(2)}`).join(" + ")})`;
     const order = photos.map((x) => [x.name, x === p ? q : quality(x.answers)]).sort((x, y) => y[1] - x[1]).map(([n]) => n), place = order.indexOf(name);
     const across = parseInt(getComputedStyle(rank).getPropertyValue("--across")), side = rank.clientWidth / across;
     order.forEach((n, i) => { const t = tiles.get(n); t.style.transform = `translate(${(i % across) * side}px,${Math.floor(i / across) * side}px)`; t.classList.toggle("lit", n === name); });
