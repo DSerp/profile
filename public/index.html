@@ -208,9 +208,9 @@ input[type=range]::-webkit-slider-runnable-track{height:4px;background:#3a3c44}
 input[type=range]::-moz-range-track{height:4px;background:#3a3c44}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-9px;background:#fff;border:0;border-radius:0}
 input[type=range]::-moz-range-thumb{width:22px;height:22px;background:#fff;border:0;border-radius:0}
-.threads{--from:calc(var(--m) + clamp(36px,5vw,60px));--to:58%;position:relative;height:clamp(340px,70svh,720px);margin:clamp(20px,2vw,32px) calc(-1*var(--m)) 0;overflow:hidden;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.threads{--from:calc(var(--m) + clamp(36px,5vw,60px));--to:76%;position:relative;height:clamp(340px,70svh,720px);margin:clamp(20px,2vw,32px) calc(-1*var(--m)) 0;overflow:hidden;touch-action:pan-y;user-select:none;-webkit-user-select:none}
 .threads canvas{position:absolute;inset:0;display:block;width:100%;height:100%}
-/* the sum's slider runs under the threads, and the drawing takes its two ends from it */
+/* the embedding size's slider runs under the threads, and the drawing takes its two ends from it */
 .threads input{position:absolute;left:calc(var(--from) - 11px);bottom:0;width:calc(var(--to) - var(--from) + 22px)}
 .threads output{position:absolute;left:calc(var(--to) + 24px);bottom:0;display:flex;align-items:center;height:44px;font-size:var(--small);font-variant-numeric:tabular-nums}
 .told{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1.6fr);gap:4px 28px;align-items:center;margin-top:12px}
@@ -319,7 +319,7 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
   .wf s{grid-column:1/-1;grid-row:2;height:20px}
 }
 @media(max-width:560px){
-  .threads{--to:47%}
+  .threads{--to:58%}
   .waits{grid-template-columns:minmax(0,1fr)}
   .prs a{flex-basis:calc(100%/7 - 8px);max-width:calc(100%/7 - 6px)}
   .rec{grid-template-columns:minmax(0,1fr)}
@@ -353,7 +353,7 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
   .end .legs{grid-area:1/1/3/2}.end .foot .lead{grid-area:1/2}.end .foot .take{grid-area:2/2;justify-self:start}
   #begin{flex:none;min-height:48px;padding:0 18px;font-size:1.0625rem}
   .acts{column-gap:18px}
-  .threads{height:max(300px,88svh)}
+  .threads{--to:66%;height:max(300px,88svh)}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01s!important;transition-delay:0s!important}}
 </style>
@@ -463,11 +463,11 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
     <div class="demo">
       <div class="side">
         <h3 class="rise">Search by describing it</h3>
-        <p class="rise">Your words become 768 numbers too. Soiree multiplies them with a photo's, pair by pair, and adds it all up. Each thread is that sum for one photo, number by number, drawn by how far it pulls ahead of the average photo or falls behind. Matches end above the line. It stands 0.06 below the closest photo and never under 0.34, because some searches score high against every photo.</p>
+        <p class="rise">Your words become 768 numbers too. Soiree multiplies them with a photo's, pair by pair, and the sum is the photo's score. Each thread is one photo, drawn through the scores it would get if Soiree asked Gemini for fewer numbers, or more. With few, the matches and the rest are tangled. Past 768 the order hardly changes. Matches end above the line, which stands 0.06 below the closest photo and never under 0.34. That rule was only tuned for 768.</p>
       </div>
       <fieldset class="asks rise" id="asks"><legend class="sr">Search the wedding for</legend></fieldset>
-      <div class="threads" id="threads"><canvas role="img" aria-label="28 threads, one for each photo. Each starts at the average score and ends at its photo's own. The photos that match the search end above a line, the cutoff."></canvas><input type="range" id="sum" min="0" max="768" step="24" value="0" aria-label="Numbers added up"><output id="summed" for="sum" aria-live="off"></output></div>
-      <div class="told"><p>Cutoff <output id="cut-at" for="cutoff"></output></p><input type="range" id="cutoff" aria-label="Cutoff, the least score that's shown"><p class="small" id="say">Point at a photo, or tap it, to follow its thread. Drag left to run the sum backwards.</p></div>
+      <div class="threads" id="threads"><canvas role="img" aria-label="28 threads, one for each photo, drawn through its score at every embedding size up to the chosen one. The photos that match the search end above a line, the cutoff."></canvas><input type="range" id="size" aria-label="Embedding size"><output id="numbers" for="size" aria-live="off"></output></div>
+      <div class="told"><p>Cutoff <output id="cut-at" for="cutoff"></output></p><input type="range" id="cutoff" aria-label="Cutoff, the least score that's shown"><p class="small" id="say">Point at a photo, or tap it, to follow its thread. Drag sideways to change the embedding size.</p></div>
       <div class="found">
         <h4 id="found" aria-live="polite"></h4>
         <ol class="results" id="results"></ol>

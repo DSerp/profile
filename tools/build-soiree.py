@@ -3,23 +3,22 @@
     pip install pillow
     GEMINI_API_KEY=... python tools/build-soiree.py
 
-Writes public/soiree/answers.json, vectors.bin and the photos beside them. The page only reads those files, so no key and
-no model call ever reaches a visitor. Everything the models are sent matches Soiree: a preview made with Pillow at 1280 pixels,
+Writes public/soiree/answers.json and the photos beside it. The page only reads those files, so no key and no model
+call ever reaches a visitor. Everything the models are sent matches Soiree: a preview made with Pillow at 1280 pixels,
 gemini-embedding-2 at 768 dimensions, and gemini-decision-2 with the questions in GeminiPhotoAssessor (set v1). When
 Soiree changes one of those, change it here and run this again. A run makes about 140 calls and costs about a cent.
 Python rather than Node, like the other tools, because Soiree makes its previews with Pillow.
 
-vectors.bin holds the 768 numbers of every photo, then of every search, as whole numbers of two bytes, lowest byte first.
-Times the scale in answers.json they're the model's own, to about 0.000006. The page multiplies and adds them up itself.
+It also scores every photo at 33 embedding sizes, from 128 numbers to all 3,072. Asking Gemini for fewer numbers gives the
+first ones of the 3,072, rescaled to length 1 (the same to 6 decimals), so one call for each photo and search covers them all.
 """
-import array
 import base64
 import datetime
 import io
 import json
+import math
 import os
 import pathlib
-import sys
 import time
 import urllib.error
 import urllib.request
@@ -29,7 +28,9 @@ from PIL import Image, ImageFilter
 
 OUT = pathlib.Path(__file__).resolve().parent.parent / "public" / "soiree"
 API = "https://generativelanguage.googleapis.com/v1beta/"
-EMBEDDER, DIMENSIONS = "gemini-embedding-2", 768
+EMBEDDER, DIMENSIONS = "gemini-embedding-2", 768  # the size Soiree asks for
+# The sizes to score at, evenly spread on a logarithmic scale, with Soiree's own among them
+SIZES = [round(128 * 6 ** (i / 18)) for i in range(18)] + [round(768 * 4 ** (i / 14)) for i in range(15)]
 MIN_SIMILARITY, BELOW_BEST = 0.34, 0.06  # Soiree's gallery-search.min-similarity and gallery-search.below-best
 ASSESSOR, RESOLUTION = "gemini-decision-2", "medium"
 PREVIEW, SMALL, LARGE = 1280, 560, 1280  # longest side, in pixels: what the models see, and the page's two sizes
@@ -128,8 +129,8 @@ def jpeg(image):
 
 def embed(part):
     values = post(f"models/{EMBEDDER}:embedContent", {"model": f"models/{EMBEDDER}", "content": {"parts": [part]},
-                                                      "output_dimensionality": DIMENSIONS})["embedding"]["values"]
-    assert len(values) == DIMENSIONS
+                                                      "output_dimensionality": SIZES[-1]})["embedding"]["values"]
+    assert len(values) == SIZES[-1]
     return values
 
 
@@ -153,13 +154,10 @@ def assess(image):
             for name, q in QUESTIONS.items()}
 
 
-def whole(vectors):
-    """Every number as a whole number from -32767 to 32767, and what to multiply them by to get them back."""
-    scale = max(abs(x) for v in vectors for x in v) / 32767
-    numbers = array.array("h", (round(x / scale) for v in vectors for x in v))
-    if sys.byteorder == "big":
-        numbers.byteswap()
-    return numbers.tobytes(), scale
+def score(a, b, size):
+    """Cosine similarity of the first numbers of two vectors: what Soiree would work out if it asked for that many."""
+    a, b = a[:size], b[:size]
+    return round(sum(x * y for x, y in zip(a, b)) / math.sqrt(sum(x * x for x in a) * sum(y * y for y in b)), 4)
 
 
 def spoil(image, blur, light):
@@ -194,8 +192,6 @@ def main():
         steps = [(name, b, l) for name in SPOIL for b in range(len(BLUR)) for l in range(len(LIGHT))]
         spoiled = list(pool.map(lambda s: assess(spoil(previews[s[0]], BLUR[s[1]], LIGHT[s[2]])), steps))
 
-    numbers, scale = whole(vectors + searches)
-    (OUT / "vectors.bin").write_bytes(numbers)
     photos = []
     for (name, _, alt), said in zip(PHOTOS, answers):
         width, height = save(previews[name], f"{name}.webp", SMALL)
@@ -208,7 +204,8 @@ def main():
         "recorded": datetime.date.today().isoformat(),
         "photos": photos,
         "search": {"model": EMBEDDER, "minSimilarity": MIN_SIMILARITY, "belowBest": BELOW_BEST,
-                   "scale": scale, "queries": QUERIES},
+                   "sizes": SIZES, "size": DIMENSIONS, "queries": [
+                       {"text": q, "scores": [[score(v, s, size) for v in vectors] for size in SIZES]} for q, s in zip(QUERIES, searches)]},
         "scoring": {"model": ASSESSOR, "blur": BLUR, "light": LIGHT, "spoiled": grids,
                     "rubrics": {k: q["criteria"] for k, q in QUESTIONS.items() if q["type"] == "score"}},
     }, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
