@@ -70,7 +70,7 @@ function threads(photos, sizes, home, high, low, { hold, turn }) {
   const faces = photos.map((p) => Object.assign(new Image(), { src: photo(p), onload: () => wake() })), soft = el("canvas"), glow = soft.getContext("2d");
   const list = (size) => new Float64Array(size), lines = [...each, count].map(() => list(K + 1)), speeds = lines.map(() => list(K + 1)), lit = list(count), lift = list(count), left = list(count), leftward = list(count), drop = list(count), downward = list(count), side = list(count), growth = list(count);
   const rest = [list(2), list(2)]; // where the threads end, and how much of their size the photos have, each with its speed. The last of the lines is the cutoff
-  let ask = null, size = home, held = null, aim = [], front = 1, settled = null, begun = false, turned = false, stood = [], seen = [], W = 0, H = 0, from = 0, to = 0, small = false, edge = 0, top = 0, foot = 0, tall = 0; const wake = ticker(step);
+  let ask = null, size = home, held = null, aim = [], front = 1, quick = 0.03, settled = null, begun = false, turned = false, stood = [], seen = [], W = 0, H = 0, from = 0, to = 0, small = false, edge = 0, top = 0, foot = 0, tall = 0; const wake = ticker(step);
   const y = (v) => top + (high - v) * tall, x = (k) => from + (to - from) * k / K, mix = (a, b, t) => a + (b - a) * t, face = getComputedStyle(box).fontFamily;
   // Moves one number toward another like a weight on a spring, without passing it. It can turn around halfway.
   const pull = (at, speed, i, aim, quick, dt) => { const d = at[i] - aim; if (Math.abs(d) < 1e-6 && Math.abs(speed[i]) < 1e-6) { at[i] = aim; speed[i] = 0; return false; } const e = Math.exp(-quick * dt), t = (speed[i] + quick * d) * dt; at[i] = aim + (d + t) * e; speed[i] = (speed[i] - quick * t) * e; return true; };
@@ -83,9 +83,9 @@ function threads(photos, sizes, home, high, low, { hold, turn }) {
   // with its thread as it can, and never covers the line. They get smaller until all fit and none is much more than its own size away. The smallest give up their score to stay on the screen.
   function stand([a, k]) {
     const line = a.lines[count][k], key = [W, H, a.text, k, line].join(); if (stood[0] === key) return stood[1]; const ends = each.map((i) => a.lines[i][k]), order = [...each].sort((i, j) => ends[j] - ends[i]), gap = small ? 4 : 6, first = small ? 12 : 20, room = W - edge - x(k), cut = y(line);
-    // The largest that could fit by area alone, which saves trying the sizes above it
+    // The largest that could fit by area alone, which saves trying the sizes above it, and never taller than the room over the line or under it
     const among = (number, tall) => Math.sqrt((room + gap) * (tall + gap) / number) - gap, on = ends.filter((v) => v >= line).length;
-    let big = clamp(2 * Math.ceil(among(on, cut - 10) / 2), 22, small ? 72 : 112), little = clamp(Math.ceil(among(count - on, H - foot - cut - 4)), 11, small ? 32 : 48); again: for (;;) {
+    const over = cut - 10, under = H - foot - cut - 4; let big = Math.min(over, clamp(2 * Math.ceil(among(on, over) / 2), 22, small ? 72 : 112)), little = Math.min(under, clamp(Math.ceil(among(count - on, under)), 11, small ? 32 : 48)); again: for (;;) {
       const put = [], spots = [];
       for (const i of order) {
         const on = ends[i] >= line, side = on ? big : little, end = y(ends[i]), high = on ? 6 : cut + 4, low = (on ? cut - 4 : H - foot) - side, level = clamp(end - side / 2, high, low); let best = null;
@@ -103,7 +103,7 @@ function threads(photos, sizes, home, high, low, { hold, turn }) {
     if (!ask || !W) return false; let busy = false;
     // A new search runs along the threads from the start, and the photos move when it gets to them
     if (front < 1) { front = Math.min(1, front + dt / 224); busy = true; } for (let k = 0; k <= K; k++) if (front === 1 || k <= front * size) aim[k] = ask;
-    lines.forEach((l, i) => { for (let k = 0; k <= K; k++) busy = pull(l, speeds[i], k, aim[k].lines[i][k], i < count ? 0.014 : 0.03, dt) || busy; });
+    lines.forEach((l, i) => { for (let k = 0; k <= K; k++) busy = pull(l, speeds[i], k, aim[k].lines[i][k], i < count ? 0.014 : quick, dt) || busy; });
     settled = [front === 1 ? ask : settled[0], size]; const spots = stand(settled);
     [[begun ? size : 0, turned ? 0.03 : 0.0034], [+begun, 0.006]].forEach(([aim, quick], i) => { busy = pull(...rest, i, aim, quick, dt) || busy; });
     const end = rest[0][0], near = Math.round(end), tips = lines.map((l) => height(l, end)); let focus = 0;
@@ -117,11 +117,11 @@ function threads(photos, sizes, home, high, low, { hold, turn }) {
     const curve = (l, p = new Path2D()) => { const w = (to - from) / K / 3; p.lineTo(from, y(l[0])); for (let k = 0; k < K; k++) p.bezierCurveTo(x(k) + w, y(l[k] + slope(l, k) / 3), x(k + 1) - w, y(l[k + 1] - slope(l, k + 1) / 3), x(k + 1), y(l[k + 1])); return p; };
     // Everything over the cutoff, or under it
     const part = (far) => { const p = new Path2D(); p.moveTo(W, far); p.lineTo(0, far); p.lineTo(0, y(lines[count][0])); curve(lines[count], p); p.lineTo(W, y(lines[count][K])); return p; }, over = part(0), under = part(H), paths = lines.map((l) => curve(l));
-    const sky = g.createLinearGradient(0, cut, 0, 0); sky.addColorStop(0, "rgba(120,180,255,.13)"); sky.addColorStop(0.35, "rgba(120,180,255,.03)"); sky.addColorStop(1, "rgba(120,180,255,0)"); g.fillStyle = sky; g.fillRect(tip, 0, W - tip, cut); g.save(); g.beginPath(); g.rect(0, 0, tip, H); g.clip(); g.fill(over); g.restore();
+    const sky = g.createLinearGradient(0, cut, 0, 0); sky.addColorStop(0, "rgba(120,180,255,.13)"); sky.addColorStop(0.35, "rgba(120,180,255,.03)"); sky.addColorStop(1, "rgba(120,180,255,0)"); g.fillStyle = sky; g.fillRect(tip, 0, W - tip, cut); g.save(); g.beginPath(); g.rect(from, 0, tip - from, H); g.clip(); g.fill(over); g.restore();
     g.font = `400 ${small ? 11 : 13}px ${face}`; for (let v = Math.ceil(unpress(low) / 0.02); v * 0.02 < high + 0.02; v++) { const at = v * 0.02, h = y(press(at)); g.globalAlpha = at > 0.29 ? 1 : 0.03 / (0.32 - at); g.fillStyle = "#1d1f25"; g.fillRect(0, Math.round(h), W, 1); g.globalAlpha = +(h > 20 && at > 0.27); g.fillStyle = "#8b8d96"; g.fillText(at.toFixed(2), edge, h - (small ? 8 : 10)); } g.globalAlpha = 1;
     // The size Soiree uses, and the two ends
     const mark = x(home), names = [[from, "left", sizes[0]], [mark, "center", to - from > 150 ? `Soiree’s ${sizes[home]}` : sizes[home]], [to, "right", sizes[K]]]; g.fillStyle = "#3a3d47"; g.fillRect(Math.round(mark), 0, 1, H - foot + 2); g.fillStyle = "#8b8d96"; for (const [l, side, name] of names) { g.textAlign = side; g.fillText(name.toLocaleString("en"), l, H - foot + (small ? 11 : 13)); } g.textAlign = "left";
-    g.save(); g.beginPath(); g.rect(0, 0, tip, H); g.clip(); g.strokeStyle = g.fillStyle = "#cfe6ff"; g.lineWidth = 1.5; g.stroke(paths[count]); g.restore(); g.fillStyle = "#cfe6ff"; g.fillRect(tip, cut - 0.75, W - tip, 1.5);
+    g.save(); g.beginPath(); g.rect(0, 0, tip, H); g.clip(); g.strokeStyle = "#cfe6ff"; g.lineWidth = 1.5; g.stroke(paths[count]); g.restore(); g.fillStyle = "#cfe6ff"; g.fillRect(tip, cut - 0.75, W - tip, 1.5);
     // Blue under the cutoff, and warmer to white above it, so a thread takes light where it crosses
     const lights = (c, draw) => { for (const [where, off, ...stops] of [[over, 0.05, "#ff9d52", "#ffc27a", "#ffe9c4"], [under, -0.05, "#6fb1e6", "#4d83b4"]]) { const a = c.createLinearGradient(0, cut, 0, y(line + off)); stops.forEach((s, i) => a.addColorStop(i / (stops.length - 1), s)); c.save(); c.clip(where); c.strokeStyle = a; draw(); c.restore(); } };
     const s = soft.width / W; glow.setTransform(s, 0, 0, s, 0, 0); glow.clearRect(0, 0, W, H); glow.lineWidth = small ? 5 : 7; lights(glow, () => { for (const i of each) if (lit[i] > 0.01) { glow.globalAlpha = lit[i] * show(i); glow.stroke(paths[i]); } }); glow.clearRect(tip, 0, W, H);
@@ -160,7 +160,7 @@ function threads(photos, sizes, home, high, low, { hold, turn }) {
   return {
     show({ text, lines: threads }, k, cutoff) {
       const a = { text, lines: [...threads, cutoff] };
-      if (!ask) { aim = Array(K + 1).fill(a); settled = [a]; lines.forEach((l, i) => l.set(a.lines[i])); } else { if (ask.text !== text) front = 0; if (size !== k) turned = true; }
+      if (!ask) { aim = Array(K + 1).fill(a); settled = [a]; lines.forEach((l, i) => l.set(a.lines[i])); } else { if (ask.text !== text) front = 0; if (size !== k) turned = true; quick = ask.text === text ? 0.03 : 0.014; } // with a new search the cutoff keeps pace with the threads, so none lights up on the way
       ask = a; size = k; wake();
     },
     hold(i) { held = i; wake(); },
