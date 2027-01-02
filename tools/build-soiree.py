@@ -1,31 +1,30 @@
 """Records what Soiree's two models say about a sample wedding, for the two demos in the Soiree section.
 
-    pip install pillow umap-learn
+    pip install pillow
     GEMINI_API_KEY=... python tools/build-soiree.py
 
-Writes public/soiree/answers.json and the photos beside it. The page only reads those files, so no key and no model
-call ever reaches a visitor. Everything the models are sent matches Soiree: a preview made with Pillow at 1280 pixels,
+Writes public/soiree/answers.json, vectors.bin and the photos beside them. The page only reads those files, so no key and
+no model call ever reaches a visitor. Everything the models are sent matches Soiree: a preview made with Pillow at 1280 pixels,
 gemini-embedding-2 at 768 dimensions, and gemini-decision-2 with the questions in GeminiPhotoAssessor (set v1). When
 Soiree changes one of those, change it here and run this again. A run makes about 140 calls and costs about a cent.
 Python rather than Node, like the other tools, because Soiree makes its previews with Pillow.
 
-It also lays the photos out on a map, for the island. Soiree itself has no map: UMAP squeezes the 768 numbers into two so
-that alike photos end up side by side. Which photos are neighbours can be trusted. How far apart two groups are can't.
+vectors.bin holds the 768 numbers of every photo, then of every search, as whole numbers of two bytes, lowest byte first.
+Times the scale in answers.json they're the model's own, to about 0.000006. The page multiplies and adds them up itself.
 """
+import array
 import base64
 import datetime
 import io
 import json
-import math
 import os
 import pathlib
+import sys
 import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-import numpy as np
-import umap
 from PIL import Image, ImageFilter
 
 OUT = pathlib.Path(__file__).resolve().parent.parent / "public" / "soiree"
@@ -70,16 +69,6 @@ PHOTOS = [
 # Things a guest might look for, one that isn't in this gallery, and keyboard mash, which should find nothing.
 QUERIES = ["sparklers", "first dance", "flower girl", "mom and the bride", "by the water at night", "someone taking a photo",
            "holding hands around a candle", "black and white", "empty chairs", "birthday cake", "asljkdhasljkdhkljashd"]
-
-# Names for the parts of the map, given by hand after looking at it. If a new recording moves a photo elsewhere, move it here.
-PLACES = {
-    "Dance floor": ["last-dance-bw", "kiss-sparklers", "embrace-bw", "sparklers-bw", "sparkler-dance", "sparklers-wide", "bouquet", "flower-girl"],
-    "Ceremony": ["pier", "ceremony", "ceremony-setup", "phone-recording"],
-    "Flower girl": ["flower-girl-pillow", "flower-girl-veranda", "ring-pillow", "flower-girl-boats"],
-    "Rituals": ["sand-ceremony", "unity-candles"],
-    "Night by the water": ["bouquet-night", "kiss-dock-bouquet", "sunset-kiss", "walk-water-bw", "bride-night"],
-    "Family": ["mom-walk", "mom-hug", "bride-and-dad"],
-}
 
 # The shots a visitor can spoil, and by how much: blur is a Gaussian's radius as a share of the photo's longest side
 SPOIL = ["kiss-sparklers", "unity-candles", "bridesmaid-bouquet"]
@@ -164,30 +153,13 @@ def assess(image):
             for name, q in QUESTIONS.items()}
 
 
-def cosine(a, b):
-    return sum(x * y for x, y in zip(a, b)) / math.sqrt(sum(x * x for x in a) * sum(y * y for y in b))
-
-
-def lay_out(vectors):
-    """Where each photo goes on the map, from 0 to 1 across the longer way. Gemini's vectors already have length 1."""
-    vectors = np.array(vectors)
-    # Each seed gives another map. This takes the one the others agree with most, once they're turned to line up.
-    maps = []
-    for seed in range(10):
-        m = umap.UMAP(n_neighbors=8, min_dist=0.3, metric="cosine", init="pca", random_state=seed, n_jobs=1).fit_transform(vectors)
-        m = m - m.mean(0)
-        maps.append(m / np.linalg.norm(m))
-    best = max(maps, key=lambda a: sum(np.linalg.svd(a.T @ b, compute_uv=False).sum() for b in maps))
-    best = best @ np.linalg.svd(best, full_matrices=False)[2].T  # the widest way across
-    best = best * np.where(np.abs(best.max(0)) < np.abs(best.min(0)), -1, 1)  # the same way round every time
-    best = best - best.min(0)
-    return (best / best.max()).round(4).tolist()
-
-
-def closest(vectors, count=3):
-    """Each photo's most similar photos: their place in the list, and the similarity."""
-    alike = [[round(cosine(a, b), 4) for b in vectors] for a in vectors]
-    return [sorted(([j, s] for j, s in enumerate(row) if j != i), key=lambda x: -x[1])[:count] for i, row in enumerate(alike)]
+def whole(vectors):
+    """Every number as a whole number from -32767 to 32767, and what to multiply them by to get them back."""
+    scale = max(abs(x) for v in vectors for x in v) / 32767
+    numbers = array.array("h", (round(x / scale) for v in vectors for x in v))
+    if sys.byteorder == "big":
+        numbers.byteswap()
+    return numbers.tobytes(), scale
 
 
 def spoil(image, blur, light):
@@ -222,11 +194,12 @@ def main():
         steps = [(name, b, l) for name in SPOIL for b in range(len(BLUR)) for l in range(len(LIGHT))]
         spoiled = list(pool.map(lambda s: assess(spoil(previews[s[0]], BLUR[s[1]], LIGHT[s[2]])), steps))
 
-    against = lambda query: [round(cosine(query, v), 4) for v in vectors]
+    numbers, scale = whole(vectors + searches)
+    (OUT / "vectors.bin").write_bytes(numbers)
     photos = []
-    for (name, _, alt), said, at, near in zip(PHOTOS, answers, lay_out(vectors), closest(vectors)):
+    for (name, _, alt), said in zip(PHOTOS, answers):
         width, height = save(previews[name], f"{name}.webp", SMALL)
-        photos.append({"name": name, "alt": alt, "width": width, "height": height, "at": at, "near": near, "answers": said})
+        photos.append({"name": name, "alt": alt, "width": width, "height": height, "answers": said})
     for name in SPOIL:
         save(previews[name], f"{name}-large.webp", LARGE)
     each = len(LIGHT)
@@ -234,8 +207,8 @@ def main():
     (OUT / "answers.json").write_text(json.dumps({
         "recorded": datetime.date.today().isoformat(),
         "photos": photos,
-        "search": {"model": EMBEDDER, "minSimilarity": MIN_SIMILARITY, "belowBest": BELOW_BEST, "places": PLACES, "queries": [
-            {"text": q, "similarities": against(v)} for q, v in zip(QUERIES, searches)]},
+        "search": {"model": EMBEDDER, "minSimilarity": MIN_SIMILARITY, "belowBest": BELOW_BEST,
+                   "scale": scale, "queries": QUERIES},
         "scoring": {"model": ASSESSOR, "blur": BLUR, "light": LIGHT, "spoiled": grids,
                     "rubrics": {k: q["criteria"] for k, q in QUESTIONS.items() if q["type"] == "score"}},
     }, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")

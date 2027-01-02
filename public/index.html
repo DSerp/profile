@@ -35,7 +35,6 @@
 <link rel="modulepreload" href="zones.js">
 <link rel="modulepreload" href="demos.js">
 <link rel="modulepreload" href="soiree.js">
-<link rel="modulepreload" href="island.js">
 <script>document.documentElement.classList.add("js")</script>
 <style>
 @font-face{font-family:"Stand-in";src:local("Arial"),local("Liberation Sans"),local("Roboto");ascent-override:97%;descent-override:25%;line-gap-override:0%}
@@ -204,20 +203,16 @@ a.app:hover img{transform:translate(-1.2%,-1.6%)}
 .ask input:focus-visible+span,.pick input:focus-visible+img{outline:3px solid var(--sky);outline-offset:3px}
 .tile{position:absolute;left:0;overflow:hidden;transition:transform .9s var(--out),width .9s var(--out),height .9s var(--out)}
 .tile img{display:block;width:100%;height:100%;object-fit:cover;transition:filter .35s}
-.island{position:relative;height:clamp(460px,52vw,720px);margin:clamp(20px,2vw,32px) calc(-1*var(--m)) 0;overflow:hidden;touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none}
-.island:active{cursor:grabbing}
-.island:focus-visible{outline-offset:-3px}
-.island canvas,.island svg{position:absolute;inset:0;display:block;width:100%;height:100%}
-.island svg{pointer-events:none}
-.island line{stroke:#fff;stroke-width:2}
-.island line,.island text{transition:opacity .2s}
-.island text{paint-order:stroke;stroke:var(--black);stroke-width:5px;stroke-linejoin:round;text-anchor:middle;dominant-baseline:middle;font:600 14px var(--face);fill:#fff;font-variant-numeric:tabular-nums}
-.island .town{fill:#cfe6ee;font-size:16px;letter-spacing:-.01em;stroke:#04141f}
 input[type=range]{-webkit-appearance:none;appearance:none;display:block;width:100%;height:44px;margin:0;background:none;cursor:pointer}
 input[type=range]::-webkit-slider-runnable-track{height:4px;background:#3a3c44}
 input[type=range]::-moz-range-track{height:4px;background:#3a3c44}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-9px;background:#fff;border:0;border-radius:0}
 input[type=range]::-moz-range-thumb{width:22px;height:22px;background:#fff;border:0;border-radius:0}
+.threads{--from:calc(var(--m) + clamp(36px,5vw,60px));--to:58%;position:relative;height:clamp(460px,52vw,720px);margin:clamp(20px,2vw,32px) calc(-1*var(--m)) 0;overflow:hidden;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.threads canvas{position:absolute;inset:0;display:block;width:100%;height:100%}
+/* the sum's slider runs under the threads, and the drawing takes its two ends from it */
+.threads input{position:absolute;left:calc(var(--from) - 11px);bottom:0;width:calc(var(--to) - var(--from) + 22px)}
+.threads output{position:absolute;left:calc(var(--to) + 24px);bottom:0;display:flex;align-items:center;height:44px;font-size:var(--small);font-variant-numeric:tabular-nums}
 .told{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1.6fr);gap:4px 28px;align-items:center;margin-top:12px}
 .told output{font-weight:600;font-variant-numeric:tabular-nums}
 #say{display:flex;align-items:center;min-height:2.9em;color:var(--soft-black);font-variant-numeric:tabular-nums;white-space:pre-wrap}
@@ -324,9 +319,7 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
   .wf s{grid-column:1/-1;grid-row:2;height:20px}
 }
 @media(max-width:560px){
-  .island{height:150vw}
-  .island text{font-size:12px}
-  .island .town{font-size:13px}
+  .threads{--to:47%;height:160vw}
   .waits{grid-template-columns:minmax(0,1fr)}
   .prs a{flex-basis:calc(100%/7 - 8px);max-width:calc(100%/7 - 6px)}
   .rec{grid-template-columns:minmax(0,1fr)}
@@ -360,7 +353,7 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
   .end .legs{grid-area:1/1/3/2}.end .foot .lead{grid-area:1/2}.end .foot .take{grid-area:2/2;justify-self:start}
   #begin{flex:none;min-height:48px;padding:0 18px;font-size:1.0625rem}
   .acts{column-gap:18px}
-  .island{height:max(300px,88svh)}
+  .threads{height:max(300px,88svh)}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01s!important;transition-delay:0s!important}}
 </style>
@@ -470,11 +463,11 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
     <div class="demo">
       <div class="side">
         <h3 class="rise">Search by describing it</h3>
-        <p class="rise">Your words become 768 numbers too. On this map, photos with similar numbers are neighbours, and nothing moves. A search raises each photo by how well it matches, and only what's above the sea is shown. Soiree sets the sea 0.06 below the closest photo and never under 0.34, because some searches score high against every photo.</p>
+        <p class="rise">Your words become 768 numbers too. Soiree multiplies them with a photo's, pair by pair, and adds it all up. Each thread is that sum for one photo, number by number, drawn by how far it pulls ahead of the average photo or falls behind. Matches end above the line. It stands 0.06 below the closest photo and never under 0.34, because some searches score high against every photo.</p>
       </div>
       <fieldset class="asks rise" id="asks"><legend class="sr">Search the wedding for</legend></fieldset>
-      <div class="island" id="island" tabindex="0" role="img" aria-label="A map of the 28 photos as land. The ones that match the search stand above the sea, higher for a closer match. The left and right arrow keys turn it."><canvas></canvas><svg></svg></div>
-      <div class="told"><p>Sea level <output id="cut-at" for="cutoff"></output></p><input type="range" id="cutoff" aria-label="Sea level, the least similarity that's shown"><p class="small" id="say">Point at a photo, or tap it, to see the three most like it. Drag to turn.</p></div>
+      <div class="threads" id="threads"><canvas role="img" aria-label="28 threads, one for each photo. Each starts at the average score and ends at its photo's own. The photos that match the search end above a line, the cutoff."></canvas><input type="range" id="sum" min="0" max="768" step="24" value="0" aria-label="Numbers added up"><output id="summed" for="sum" aria-live="off"></output></div>
+      <div class="told"><p>Cutoff <output id="cut-at" for="cutoff"></output></p><input type="range" id="cutoff" aria-label="Cutoff, the least score that's shown"><p class="small" id="say">Point at a photo, or tap it, to follow its thread. Drag left to run the sum backwards.</p></div>
       <div class="found">
         <h4 id="found" aria-live="polite"></h4>
         <ol class="results" id="results"></ol>
