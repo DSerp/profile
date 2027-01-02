@@ -67,8 +67,9 @@ PHOTOS = [
     ("bride-night", "1769038933447-d4482066aadb", "The bride alone on the pier at night"),
 ]
 
-# Things a guest might look for, one that isn't in this gallery, and keyboard mash, which should find nothing.
-QUERIES = ["sparklers", "first dance", "flower girl", "mom and the bride", "by the water at night", "someone taking a photo",
+# Things a guest might look for, one that isn't in this gallery, and keyboard mash, which should find nothing. The demo opens
+# on the first, which the page's text describes.
+QUERIES = ["mom and the bride", "sparklers", "first dance", "flower girl", "by the water at night", "someone taking a photo",
            "holding hands around a candle", "black and white", "empty chairs", "birthday cake", "asljkdhasljkdhkljashd"]
 
 # The shots a visitor can spoil, and by how much: blur is a Gaussian's radius as a share of the photo's longest side

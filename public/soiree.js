@@ -33,10 +33,10 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 function search({ photos, search: { minSimilarity, belowBest, sizes, size: used, queries } }) {
   const n = photos.length, home = sizes.indexOf(used), most = (list) => Math.max(...list), least = (list) => Math.min(...list);
   // Soiree's cutoff at every size, as PhotoEmbeddingRepository.java draws it: a little below the closest match, and never under the least
-  const asks = queries.map(({ text, scores }) => { const cutoffs = scores.map((at) => +Math.max(minSimilarity, most(at) - belowBest).toFixed(4)); return { text, scores, cutoffs, lines: [...photos.map((_, i) => scores.map((at, k) => press(at[i] - cutoffs[k]))), cutoffs] }; });
+  const asks = queries.map(({ text, scores }) => { const cutoffs = scores.map((at) => +Math.max(minSimilarity, most(at) - belowBest).toFixed(4)); return { text, scores, cutoffs, lines: photos.map((_, i) => scores.map((at) => press(at[i]))) }; });
   const line = $("cutoff"), range = $("size"), say = $("say"), HINT = say.textContent, under = most(asks.map((a) => a.cutoffs[home] - least(a.scores[home])));
   let ask = asks[0], held = null, size = home, shift = 0; // how far the cutoff has been moved from Soiree's
-  const scene = threads(photos, sizes, home, belowBest, -least(asks.flatMap((a) => a.lines.slice(0, n).flat())), { hold, turn });
+  const all = asks.flatMap((a) => a.lines.flat()), scene = threads(photos, sizes, home, most(all), least(all), { hold, turn });
 
   function tell() {
     const scores = ask.scores[size], cutoff = ask.cutoffs[size], min = +(cutoff + shift).toFixed(4), shown = scores.map((v, i) => [v, i]).filter(([v]) => v >= min).sort((a, b) => b[0] - a[0]);
@@ -45,7 +45,7 @@ function search({ photos, search: { minSimilarity, belowBest, sizes, size: used,
     $("cut-at").textContent = min.toFixed(4);
     $("found").textContent = shown.length ? `${shown.length} of ${n} photos match` : "No photos match";
     $("results").replaceChildren(...shown.slice(0, 6).map(([v, i], k) => { const li = el("li", {}, pic(photos[i], photos[i].alt), el("span", { textContent: v.toFixed(4) })); li.style.gridColumn = k + 1; return li; }));
-    scene.show(ask, size, press(min - cutoff));
+    scene.show(ask, size, ask.cutoffs.map((c) => press(+(c + shift).toFixed(4))));
   }
   function hold(i) {
     if (i === held) return; held = i; scene.hold(i); const scores = ask.scores[size];
@@ -60,18 +60,18 @@ function search({ photos, search: { minSimilarity, belowBest, sizes, size: used,
   tell();
 }
 
-// Scores more than 0.05 below the line are drawn closer and closer together, so the far misses at small sizes leave room for the matches
-const press = (v) => (v > -0.05 ? v : -0.05 - 0.03 * Math.log(1 - (v + 0.05) / 0.03)), unpress = (v) => (v > -0.05 ? v : -0.02 - 0.03 * Math.exp(-(v + 0.05) / 0.03));
+// Scores under 0.29 are drawn closer and closer together, so the far misses at small sizes leave room for the matches
+const press = (v) => (v > 0.29 ? v : 0.29 - 0.03 * Math.log(1 + (0.29 - v) / 0.03)), unpress = (v) => (v > 0.29 ? v : 0.32 - 0.03 * Math.exp((0.29 - v) / 0.03));
 
-// Every photo is a thread through its scores at each embedding size, with the photo at the chosen one. Heights are measured from the
-// search's cutoff at that size, so that line stays put and the photos move, and a score is as far from it in every search.
-function threads(photos, sizes, home, over, under, { hold, turn }) {
+// Every photo is a thread through its scores at each embedding size, with the photo at the chosen one. The cutoff is a line through
+// the search's cutoff at each size. Every search is drawn on the same scale, from the lowest score to the highest.
+function threads(photos, sizes, home, high, low, { hold, turn }) {
   const box = $("threads"), cv = box.querySelector("canvas"), g = cv.getContext("2d", { alpha: false }), range = $("size"), count = photos.length, K = sizes.length - 1, each = photos.map((_, i) => i);
   const faces = photos.map((p) => Object.assign(new Image(), { src: photo(p), onload: () => wake() })), soft = el("canvas"), glow = soft.getContext("2d");
   const list = (size) => new Float64Array(size), lines = [...each, count].map(() => list(K + 1)), speeds = lines.map(() => list(K + 1)), lit = list(count), lift = list(count), left = list(count), leftward = list(count), drop = list(count), downward = list(count), side = list(count), growth = list(count);
-  const rest = [list(3), list(3)]; // where the threads end, the line's height, and how much of their size the photos have, each with its speed. The last of the lines is the cutoff
-  let ask = null, size = home, line = 0, held = null, aim = [], front = 1, settled = null, begun = false, turned = false, stood = [], seen = [], W = 0, H = 0, from = 0, to = 0, small = false, edge = 0, top = 0, foot = 0, tall = 0; const wake = ticker(step);
-  const y = (v) => top + (over - v) * tall, x = (k) => from + (to - from) * k / K, mix = (a, b, t) => a + (b - a) * t, face = getComputedStyle(box).fontFamily;
+  const rest = [list(2), list(2)]; // where the threads end, and how much of their size the photos have, each with its speed. The last of the lines is the cutoff
+  let ask = null, size = home, held = null, aim = [], front = 1, quick = 0.03, settled = null, begun = false, turned = false, stood = [], seen = [], W = 0, H = 0, from = 0, to = 0, small = false, edge = 0, top = 0, foot = 0, tall = 0; const wake = ticker(step);
+  const y = (v) => top + (high - v) * tall, x = (k) => from + (to - from) * k / K, mix = (a, b, t) => a + (b - a) * t, face = getComputedStyle(box).fontFamily;
   // Moves one number toward another like a weight on a spring, without passing it. It can turn around halfway.
   const pull = (at, speed, i, aim, quick, dt) => { const d = at[i] - aim; if (Math.abs(d) < 1e-6 && Math.abs(speed[i]) < 1e-6) { at[i] = aim; speed[i] = 0; return false; } const e = Math.exp(-quick * dt), t = (speed[i] + quick * d) * dt; at[i] = aim + (d + t) * e; speed[i] = (speed[i] - quick * t) * e; return true; };
   const fade = (at, i, aim, ms, dt) => { const d = aim - at[i]; at[i] = Math.abs(d) < 0.004 ? aim : at[i] + d * toward(dt, ms); return at[i] !== aim; };
@@ -81,11 +81,11 @@ function threads(photos, sizes, home, over, under, { hold, turn }) {
 
   // Photos stand beside the end of their threads, the closest match first. Each takes the nearest free place, as far left and as level
   // with its thread as it can, and never covers the line. They get smaller until all fit and none is much more than its own size away. The smallest give up their score to stay on the screen.
-  function stand([a, k, line]) {
-    const key = [W, H, a.text, k, line].join(); if (stood[0] === key) return stood[1]; const ends = each.map((i) => a.lines[i][k]), order = [...each].sort((i, j) => ends[j] - ends[i]), gap = small ? 4 : 6, first = small ? 12 : 20, room = W - edge - x(k), cut = y(line);
-    // The largest that could fit by area alone, which saves trying the sizes above it
+  function stand([a, k]) {
+    const line = a.lines[count][k], key = [W, H, a.text, k, line].join(); if (stood[0] === key) return stood[1]; const ends = each.map((i) => a.lines[i][k]), order = [...each].sort((i, j) => ends[j] - ends[i]), gap = small ? 4 : 6, first = small ? 12 : 20, room = W - edge - x(k), cut = y(line);
+    // The largest that could fit by area alone, which saves trying the sizes above it, and never taller than the room over the line or under it
     const among = (number, tall) => Math.sqrt((room + gap) * (tall + gap) / number) - gap, on = ends.filter((v) => v >= line).length;
-    let big = clamp(2 * Math.ceil(among(on, cut - 10) / 2), 22, small ? 72 : 112), little = clamp(Math.ceil(among(count - on, H - foot - cut - 4)), 11, small ? 32 : 48); again: for (;;) {
+    const over = cut - 10, under = H - foot - cut - 4; let big = Math.min(over, clamp(2 * Math.ceil(among(on, over) / 2), 22, small ? 72 : 112)), little = Math.min(under, clamp(Math.ceil(among(count - on, under)), 11, small ? 32 : 48)); again: for (;;) {
       const put = [], spots = [];
       for (const i of order) {
         const on = ends[i] >= line, side = on ? big : little, end = y(ends[i]), high = on ? 6 : cut + 4, low = (on ? cut - 4 : H - foot) - side, level = clamp(end - side / 2, high, low); let best = null;
@@ -103,28 +103,30 @@ function threads(photos, sizes, home, over, under, { hold, turn }) {
     if (!ask || !W) return false; let busy = false;
     // A new search runs along the threads from the start, and the photos move when it gets to them
     if (front < 1) { front = Math.min(1, front + dt / 224); busy = true; } for (let k = 0; k <= K; k++) if (front === 1 || k <= front * size) aim[k] = ask;
-    lines.forEach((l, i) => { for (let k = 0; k <= K; k++) busy = pull(l, speeds[i], k, aim[k].lines[i][k], 0.014, dt) || busy; });
-    settled = [front === 1 ? ask : settled[0], size, line]; const spots = stand(settled);
-    [[begun ? size : 0, turned ? 0.03 : 0.0034], [line, 0.03], [+begun, 0.006]].forEach(([aim, quick], i) => { busy = pull(...rest, i, aim, quick, dt) || busy; });
-    const end = rest[0][0], tips = lines.map((l) => height(l, end)); let focus = 0;
+    lines.forEach((l, i) => { for (let k = 0; k <= K; k++) busy = pull(l, speeds[i], k, aim[k].lines[i][k], i < count ? 0.014 : quick, dt) || busy; });
+    settled = [front === 1 ? ask : settled[0], size]; const spots = stand(settled);
+    [[begun ? size : 0, turned ? 0.03 : 0.0034], [+begun, 0.006]].forEach(([aim, quick], i) => { busy = pull(...rest, i, aim, quick, dt) || busy; });
+    const end = rest[0][0], near = Math.round(end), tips = lines.map((l) => height(l, end)); let focus = 0;
     // Between two sizes, the nearer one says what matches
-    for (const i of each) { busy = pull(left, leftward, i, spots[i][0], 0.014, dt) || busy; busy = pull(drop, downward, i, spots[i][1], 0.014, dt) || busy; busy = pull(side, growth, i, spots[i][2], 0.014, dt) || busy; busy = fade(lit, i, +(lines[i][Math.round(end)] >= rest[0][1]), 90, dt) || busy; busy = fade(lift, i, +(held === i), 80, dt) || busy; focus = Math.max(focus, lift[i]); }
-    paint(x(end), tips, rest[0][2], focus); return busy;
+    for (const i of each) { busy = pull(left, leftward, i, spots[i][0], 0.014, dt) || busy; busy = pull(drop, downward, i, spots[i][1], 0.014, dt) || busy; busy = pull(side, growth, i, spots[i][2], 0.014, dt) || busy; busy = fade(lit, i, +(lines[i][near] >= lines[count][near]), 90, dt) || busy; busy = fade(lift, i, +(held === i), 80, dt) || busy; focus = Math.max(focus, lift[i]); }
+    paint(x(end), tips, rest[0][1], focus); return busy;
   }
   function paint(tip, tips, born, focus) {
-    const line = rest[0][1], middle = tips[count], ratio = cv.width / W, cut = y(line), order = [...each].sort((i, j) => lift[i] - lift[j] || tips[i] - tips[j]), show = (i) => 1 - 0.72 * focus * (1 - lift[i]);
+    const line = tips[count], ratio = cv.width / W, cut = y(line), order = [...each].sort((i, j) => lift[i] - lift[j] || tips[i] - tips[j]), show = (i) => 1 - 0.72 * focus * (1 - lift[i]);
     g.setTransform(ratio, 0, 0, ratio, 0, 0); g.fillStyle = "#060607"; g.fillRect(0, 0, W, H); g.textBaseline = "middle"; g.textAlign = "left"; g.imageSmoothingQuality = "high";
-    const sky = g.createLinearGradient(0, cut, 0, 0); sky.addColorStop(0, "rgba(120,180,255,.13)"); sky.addColorStop(0.35, "rgba(120,180,255,.03)"); sky.addColorStop(1, "rgba(120,180,255,0)"); g.fillStyle = sky; g.fillRect(0, 0, W, cut);
-    g.font = `400 ${small ? 11 : 13}px ${face}`; for (let v = Math.ceil((middle + unpress(-under)) / 0.02); v * 0.02 < middle + over + 0.02; v++) { const off = v * 0.02 - middle, h = y(press(off)), sparse = off > -0.05 ? 1 : 0.03 / (-0.02 - off); g.globalAlpha = clamp((Math.abs(h - cut) - 2) / 10, 0, 1) * sparse; g.fillStyle = "#1d1f25"; g.fillRect(0, Math.round(h), W, 1); g.globalAlpha = h < 20 || off < -0.07 ? 0 : clamp((Math.abs(h - cut + 12) - 18) / 8, 0, 1); g.fillStyle = "#8b8d96"; g.fillText((v * 0.02).toFixed(2), edge, h - (small ? 8 : 10)); } g.globalAlpha = 1;
+    const curve = (l, p = new Path2D()) => { const w = (to - from) / K / 3; p.lineTo(from, y(l[0])); for (let k = 0; k < K; k++) p.bezierCurveTo(x(k) + w, y(l[k] + slope(l, k) / 3), x(k + 1) - w, y(l[k + 1] - slope(l, k + 1) / 3), x(k + 1), y(l[k + 1])); return p; };
+    // Everything over the cutoff, or under it
+    const part = (far) => { const p = new Path2D(); p.moveTo(W, far); p.lineTo(0, far); p.lineTo(0, y(lines[count][0])); curve(lines[count], p); p.lineTo(W, y(lines[count][K])); return p; }, over = part(0), under = part(H), paths = lines.map((l) => curve(l));
+    const sky = g.createLinearGradient(0, cut, 0, 0); sky.addColorStop(0, "rgba(120,180,255,.13)"); sky.addColorStop(0.35, "rgba(120,180,255,.03)"); sky.addColorStop(1, "rgba(120,180,255,0)"); g.fillStyle = sky; g.fillRect(tip, 0, W - tip, cut); g.save(); g.beginPath(); g.rect(from, 0, tip - from, H); g.clip(); g.fill(over); g.restore();
+    g.font = `400 ${small ? 11 : 13}px ${face}`; for (let v = Math.ceil(unpress(low) / 0.02); v * 0.02 < high + 0.02; v++) { const at = v * 0.02, h = y(press(at)); g.globalAlpha = at > 0.29 ? 1 : 0.03 / (0.32 - at); g.fillStyle = "#1d1f25"; g.fillRect(0, Math.round(h), W, 1); g.globalAlpha = +(h > 20 && at > 0.27); g.fillStyle = "#8b8d96"; g.fillText(at.toFixed(2), edge, h - (small ? 8 : 10)); } g.globalAlpha = 1;
     // The size Soiree uses, and the two ends
     const mark = x(home), names = [[from, "left", sizes[0]], [mark, "center", to - from > 150 ? `Soiree’s ${sizes[home]}` : sizes[home]], [to, "right", sizes[K]]]; g.fillStyle = "#3a3d47"; g.fillRect(Math.round(mark), 0, 1, H - foot + 2); g.fillStyle = "#8b8d96"; for (const [l, side, name] of names) { g.textAlign = side; g.fillText(name.toLocaleString("en"), l, H - foot + (small ? 11 : 13)); } g.textAlign = "left";
-    g.fillStyle = "#cfe6ff"; g.fillRect(0, cut - 0.75, W, 1.5); g.font = `600 ${small ? 11 : 13}px ${face}`; g.fillText((unpress(line) + middle).toFixed(3), edge, cut - (small ? 9 : 11));
-    // One colour for every height: blue under the line, and warmer to white above it, so a thread takes light where it crosses
-    const colour = (c) => { const a = c.createLinearGradient(0, y(line + 0.05), 0, y(line - 0.05)); [[0, "#ffe9c4"], [0.3, "#ffc27a"], [0.492, "#ff9d52"], [0.508, "#6fb1e6"], [1, "#4d83b4"]].forEach((s) => a.addColorStop(...s)); return a; };
-    const trace = (c, i) => { const l = lines[i], w = (to - from) / K / 3; c.beginPath(); c.moveTo(from, y(l[0])); for (let k = 0; k < K; k++) c.bezierCurveTo(x(k) + w, y(l[k] + slope(l, k) / 3), x(k + 1) - w, y(l[k + 1] - slope(l, k + 1) / 3), x(k + 1), y(l[k + 1])); };
-    const s = soft.width / W; glow.setTransform(s, 0, 0, s, 0, 0); glow.clearRect(0, 0, W, H); glow.strokeStyle = colour(glow); glow.lineWidth = small ? 5 : 7; for (const i of each) if (lit[i] > 0.01) { glow.globalAlpha = lit[i] * show(i); trace(glow, i); glow.stroke(); } glow.clearRect(tip, 0, W, H);
+    g.save(); g.beginPath(); g.rect(0, 0, tip, H); g.clip(); g.strokeStyle = "#cfe6ff"; g.lineWidth = 1.5; g.stroke(paths[count]); g.restore(); g.fillStyle = "#cfe6ff"; g.fillRect(tip, cut - 0.75, W - tip, 1.5);
+    // Blue under the cutoff, and warmer to white above it, so a thread takes light where it crosses
+    const lights = (c, draw) => { for (const [where, off, ...stops] of [[over, 0.05, "#ff9d52", "#ffc27a", "#ffe9c4"], [under, -0.05, "#6fb1e6", "#4d83b4"]]) { const a = c.createLinearGradient(0, cut, 0, y(line + off)); stops.forEach((s, i) => a.addColorStop(i / (stops.length - 1), s)); c.save(); c.clip(where); c.strokeStyle = a; draw(); c.restore(); } };
+    const s = soft.width / W; glow.setTransform(s, 0, 0, s, 0, 0); glow.clearRect(0, 0, W, H); glow.lineWidth = small ? 5 : 7; lights(glow, () => { for (const i of each) if (lit[i] > 0.01) { glow.globalAlpha = lit[i] * show(i); glow.stroke(paths[i]); } }); glow.clearRect(tip, 0, W, H);
     g.globalCompositeOperation = "lighter"; g.globalAlpha = 0.34; g.drawImage(soft, 0, 0, W, H); g.globalCompositeOperation = "source-over";
-    g.save(); g.beginPath(); g.rect(0, 0, tip, H); g.clip(); g.strokeStyle = colour(g); g.lineJoin = "round"; for (const i of order) { const on = Math.max(lit[i], lift[i]); g.globalAlpha = mix(0.5, 1, on) * show(i); g.lineWidth = mix(1, small ? 1.6 : 2, on); trace(g, i); g.stroke(); } g.restore();
+    g.save(); g.beginPath(); g.rect(0, 0, tip, H); g.clip(); g.lineJoin = "round"; lights(g, () => { for (const i of order) { const on = Math.max(lit[i], lift[i]); g.globalAlpha = mix(0.5, 1, on) * show(i); g.lineWidth = mix(1, small ? 1.6 : 2, on); g.stroke(paths[i]); } }); g.restore(); g.globalAlpha = 1;
     seen = order.map((i) => {
       const up = lift[i], size = mix(side[i], small ? 168 : 260, up) * born, wide = faces[i].naturalWidth || 1, high = faces[i].naturalHeight || 1, w = size * mix(1, Math.min(1, wide / high), up), h = size * mix(1, Math.min(1, high / wide), up), at = y(tips[i]);
       const l = Math.min(tip + left[i] * born, mix(W, W - w - edge, up)), t = mix(at + drop[i] * born, clamp(at - h / 2, 8, H - h - 52), up); return [i, l, t, l + w, t + h];
@@ -134,7 +136,7 @@ function threads(photos, sizes, home, over, under, { hold, turn }) {
     for (const [i, l, t, r, b] of seen) {
       const im = faces[i], w = r - l, h = b - t, on = Math.max(lit[i], lift[i]), sw = Math.min(im.naturalWidth, im.naturalHeight * w / h), sh = Math.min(im.naturalHeight, im.naturalWidth * h / w); if (!im.naturalWidth || w < 1) continue;
       g.globalAlpha = 1; g.fillStyle = "#060607"; g.fillRect(l - 2, t - 2, w + 4, h + 4); g.globalAlpha = mix(0.5, 1, on) * show(i); g.drawImage(im, (im.naturalWidth - sw) / 2, (im.naturalHeight - sh) / 2, sw, sh, l, t, w, h);
-      const told = on * clamp((w - 26) / 6, 0, 1), px = Math.min(small ? 12 : 15, w / 3), said = (unpress(tips[i]) + middle).toFixed(3); if (told < 0.3) continue;
+      const told = on * clamp((w - 26) / 6, 0, 1), px = Math.min(small ? 12 : 15, w / 3), said = unpress(tips[i]).toFixed(3); if (told < 0.3) continue;
       const dusk = g.createLinearGradient(0, b, 0, b - px * 2.4); dusk.addColorStop(0, "rgba(0,0,0,.82)"); dusk.addColorStop(1, "rgba(0,0,0,0)"); g.globalAlpha *= (told - 0.3) / 0.7; g.fillStyle = dusk; g.fillRect(l, b - px * 2.4, w, px * 2.4);
       g.font = `600 ${px}px ${face}`; g.fillStyle = "#fff"; g.fillText(said, l + Math.min(px / 2, (w - g.measureText(said).width) / 2), b - px * 0.75);
     }
@@ -151,14 +153,15 @@ function threads(photos, sizes, home, over, under, { hold, turn }) {
   cv.onpointermove = (e) => { if (!down) { if (e.pointerType === "mouse") find(e); return; } const by = e.clientX - down[0]; if (!moved && Math.abs(by) > 5) { moved = true; hold(null); cv.setPointerCapture(e.pointerId); } if (moved) turn(down[1] + by / (to - from) * K); };
   cv.onpointerup = (e) => { if (down && !moved) find(e); down = null; }; cv.onpointercancel = () => { down = null; }; cv.onpointerleave = (e) => { if (e.pointerType === "mouse" && !down) hold(null); };
   new ResizeObserver(() => {
-    const r = Math.min(devicePixelRatio || 1, 3), thumb = 11; W = box.clientWidth; H = box.clientHeight; small = W < 700 || H < 420; edge = -parseFloat(getComputedStyle(box).marginLeft); from = range.offsetLeft + thumb; to = range.offsetLeft + range.offsetWidth - thumb; top = small ? 38 : 60; foot = small ? 62 : 68; tall = (H - top - foot - (small ? 14 : 20)) / (over + under);
+    const r = Math.min(devicePixelRatio || 1, 3), thumb = 11; W = box.clientWidth; H = box.clientHeight; small = W < 700 || H < 420; edge = -parseFloat(getComputedStyle(box).marginLeft); from = range.offsetLeft + thumb; to = range.offsetLeft + range.offsetWidth - thumb; top = small ? 38 : 60; foot = small ? 62 : 68; tall = (H - top - foot - (small ? 14 : 20)) / (high - low);
     cv.width = W * r; cv.height = H * r; soft.width = W / 4; soft.height = H / 4; stood = []; wake();
   }).observe(box);
   whenSeen(box, () => { begun = true; wake(); });
   return {
-    show(a, k, at) {
-      if (!ask) { aim = Array(K + 1).fill(a); settled = [a]; lines.forEach((l, i) => l.set(a.lines[i])); rest[0][1] = at; } else { if (ask !== a) front = 0; if (size !== k) turned = true; }
-      ask = a; size = k; line = at; wake();
+    show({ text, lines: threads }, k, cutoff) {
+      const a = { text, lines: [...threads, cutoff] };
+      if (!ask) { aim = Array(K + 1).fill(a); settled = [a]; lines.forEach((l, i) => l.set(a.lines[i])); } else { if (ask.text !== text) front = 0; if (size !== k) turned = true; quick = ask.text === text ? 0.03 : 0.014; } // with a new search the cutoff keeps pace with the threads, so none lights up on the way
+      ask = a; size = k; wake();
     },
     hold(i) { held = i; wake(); },
   };
@@ -182,13 +185,14 @@ function scoring({ photos, scoring: { blur, light, spoiled, rubrics } }) {
     const b = +blurry.value, l = +dark.value, a = spoiled[name][b][l], p = byName(name), q = quality(a);
     // the same blur and dimming the recorded copies had: the radius is a share of the photo's longest side
     img.style.filter = `blur(${(blur[b] * Math.max(img.clientWidth, img.clientHeight)).toFixed(2)}px) brightness(${light[l]})`;
-    for (const [k, out] of Object.entries(outs)) { out.textContent = a[k].score.toFixed(1); $("sum-" + k).style.width = (100 * WEIGHTS[k] * (a[k].score / 4) * (1 - a.junk)).toFixed(2) + "%"; }
+    // Gemini rates from 0 to 4. The page shows that as 0 to 1, like the scale beside the dots.
+    for (const [k, out] of Object.entries(outs)) { out.textContent = (a[k].score / 4).toFixed(2); $("sum-" + k).style.width = (100 * WEIGHTS[k] * (a[k].score / 4) * (1 - a.junk)).toFixed(2) + "%"; }
     const [most] = Object.entries(WEIGHTS).map(([k, w]) => [k, w * (p.answers[k].score - a[k].score)]).sort((x, y) => y[1] - x[1])[0], { levels } = a[most];
     $("why").textContent = a.junk > 0.1 ? `The model puts the chance that this was taken by accident at ${percent(a.junk)}. That share of the dots falls to the floor.` : b || l ? `${title(most)} costs it the most. ${rubrics[most][levels.indexOf(Math.max(...levels))]}` : "Blur it or darken it, and the dots fall. The faint ones show where they were.";
     fall(a, p.answers, q);
     $("junk").textContent = percent(a.junk); $("explicit").textContent = percent(a.explicit);
     $("quality").textContent = q.toFixed(2);
-    $("formula").textContent = `(1 − ${a.junk.toFixed(2)}) × (${Object.entries(WEIGHTS).map(([k, w]) => `${w} × ${a[k].score.toFixed(1)}`).join(" + ")}) ÷ 4`;
+    $("formula").textContent = `(1 − ${a.junk.toFixed(2)}) × (${Object.entries(WEIGHTS).map(([k, w]) => `${w} × ${(a[k].score / 4).toFixed(2)}`).join(" + ")})`;
     const order = photos.map((x) => [x.name, x === p ? q : quality(x.answers)]).sort((x, y) => y[1] - x[1]).map(([n]) => n), place = order.indexOf(name);
     const across = parseInt(getComputedStyle(rank).getPropertyValue("--across")), side = rank.clientWidth / across;
     order.forEach((n, i) => { const t = tiles.get(n); t.style.transform = `translate(${(i % across) * side}px,${Math.floor(i / across) * side}px)`; t.classList.toggle("lit", n === name); });
