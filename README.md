@@ -16,7 +16,7 @@ My personal site. It opens on a white page with my name on it, and scrolling goe
 - `public/cables.json`: 145 undersea cable systems and where they come ashore.
 - `public/zones.js`: roughly where each time zone is, from the public-domain tz database.
 - `public/demos.js`: the lights that chase the pointer, the CIBC loading screens (played at real speed), and the edges between sections.
-- `public/soiree.js`: the two demos in the Soiree section, searching a gallery and scoring a shot. Their numbers and photos are in `public/soiree/`. In the search demo each photo is a thread through its scores at 33 embedding sizes, from 128 numbers to 3,072, and the slider picks the size. Heights are measured from Soiree's cutoff at each size, so that line stays where it is. Scores more than 0.05 below it are drawn closer together.
+- `public/soiree.js`: the two demos in the Soiree section, searching a gallery and scoring a shot. Their numbers and photos are in `public/soiree/`. In the search demo each photo is a thread through its scores at 33 embedding sizes, from 128 numbers to 3,072, and the slider picks the size. The bright line is Soiree's cutoff at each size. Every search is drawn on the same scale, and scores under 0.29 are drawn closer together.
 - `public/world.json`: land outlines and big lakes for the map.
 - `public/preview.jpg`: the picture that shows when someone shares a link to the site.
 - `public/favicon.svg`, `public/favicon.ico` and `public/apple-touch-icon.png`: the site's icon.
