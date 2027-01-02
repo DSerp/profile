@@ -16,7 +16,7 @@ My personal site. It opens on a white page with my name on it, and scrolling goe
 - `public/cables.json`: 145 undersea cable systems and where they come ashore.
 - `public/zones.js`: roughly where each time zone is, from the public-domain tz database.
 - `public/demos.js`: the lights that chase the pointer, the CIBC loading screens (played at real speed), and the edges between sections.
-- `public/soiree.js`: the two demos in the Soiree section, searching a gallery and scoring a shot. Their numbers and photos are in `public/soiree/`.
+- `public/soiree.js`: the two demos in the Soiree section, searching a gallery and scoring a shot. Their numbers and photos are in `public/soiree/`. In the search demo each photo is a thread through its scores at 33 embedding sizes, from 128 numbers to 3,072, and the slider picks the size. Heights are measured from Soiree's cutoff at each size, so that line stays where it is. Scores more than 0.05 below it are drawn closer together.
 - `public/world.json`: land outlines and big lakes for the map.
 - `public/preview.jpg`: the picture that shows when someone shares a link to the site.
 - `public/favicon.svg`, `public/favicon.ico` and `public/apple-touch-icon.png`: the site's icon.
@@ -64,7 +64,7 @@ pip install pillow
 GEMINI_API_KEY=... python tools/build-soiree.py
 ```
 
-The two Soiree demos show real answers from the models Soiree uses, recorded once about 28 photos of a sample wedding. This script asks the models and writes `public/soiree/`: the photos, and `answers.json` with every similarity and score. The page only reads those files, so visitors never call a model and the key stays off the site. Run it again when Soiree changes its models, its questions or its cutoff. The weights that turn the scores into one number are in `public/soiree.js`, copied from Soiree's `PhotoAssessment.java`.
+The two Soiree demos show real answers from the models Soiree uses, recorded once about 28 photos of a sample wedding. This script asks the models and writes `public/soiree/`: the photos, and `answers.json` with every score of a shot and of a search. Soiree asks for 768 numbers. Fewer are the first of Gemini's 3,072, rescaled to length 1, so the script asks once for 3,072 and works out the scores at every size. The page only reads those files, so visitors never call a model and the key stays off the site. Run it again when Soiree changes its models, its questions or its cutoff. The weights that turn the scores into one number are in `public/soiree.js`, copied from Soiree's `PhotoAssessment.java`.
 
 The photos are by [Samuel Cruz](https://unsplash.com/@fotografosamuelcruz), under the [Unsplash License](https://unsplash.com/license).
 

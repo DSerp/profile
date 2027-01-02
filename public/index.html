@@ -203,24 +203,20 @@ a.app:hover img{transform:translate(-1.2%,-1.6%)}
 .ask input:focus-visible+span,.pick input:focus-visible+img{outline:3px solid var(--sky);outline-offset:3px}
 .tile{position:absolute;left:0;overflow:hidden;transition:transform .9s var(--out),width .9s var(--out),height .9s var(--out)}
 .tile img{display:block;width:100%;height:100%;object-fit:cover;transition:filter .35s}
-.plot{position:relative;height:clamp(360px,36vw,520px);margin-top:clamp(28px,3vw,44px);touch-action:pan-y}
-.plot::after{content:"";position:absolute;top:0;bottom:0;left:var(--x);width:2px;margin-left:-1px;background:#fff;opacity:0;transition:opacity .4s;pointer-events:none}
-.plot.on::after{opacity:1}
-.plot .tile{bottom:0;width:var(--cell);height:var(--cell);padding:1px}
-.plot .tile:not(.lit) img{filter:grayscale(1) brightness(.5)}
-.plot .tile.held img{filter:none;outline:2px solid #fff;outline-offset:-2px}
 input[type=range]{-webkit-appearance:none;appearance:none;display:block;width:100%;height:44px;margin:0;background:none;cursor:pointer}
 input[type=range]::-webkit-slider-runnable-track{height:4px;background:#3a3c44}
 input[type=range]::-moz-range-track{height:4px;background:#3a3c44}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-9px;background:#fff;border:0;border-radius:0}
 input[type=range]::-moz-range-thumb{width:22px;height:22px;background:#fff;border:0;border-radius:0}
-.axis{position:relative;padding-inline:calc(var(--edge) - 11px)}
-#ticks{position:absolute;inset:42px 0 auto;font-size:var(--small);color:var(--soft-black);font-variant-numeric:tabular-nums}
-#ticks span{position:absolute;transform:translateX(-50%)}
-.told{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 32px;margin-top:36px}
+.threads{--from:calc(var(--m) + clamp(36px,5vw,60px));--to:76%;position:relative;height:clamp(340px,70svh,720px);margin:clamp(20px,2vw,32px) calc(-1*var(--m)) 0;overflow:hidden;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.threads canvas{position:absolute;inset:0;display:block;width:100%;height:100%}
+/* the embedding size's slider runs under the threads, and the drawing takes its two ends from it */
+.threads input{position:absolute;left:calc(var(--from) - 11px);bottom:0;width:calc(var(--to) - var(--from) + 22px)}
+.threads output{position:absolute;left:calc(var(--to) + 24px);bottom:0;display:flex;align-items:center;height:44px;font-size:var(--small);font-variant-numeric:tabular-nums}
+.told{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1.6fr);gap:4px 28px;align-items:center;margin-top:12px}
 .told output{font-weight:600;font-variant-numeric:tabular-nums}
-.told #say{color:var(--soft-black);font-variant-numeric:tabular-nums;white-space:pre-wrap}
-.found{margin-top:clamp(48px,5vw,72px)}
+#say{display:flex;align-items:center;min-height:2.9em;color:var(--soft-black);font-variant-numeric:tabular-nums;white-space:pre-wrap}
+.found{margin-top:clamp(28px,3vw,44px)}
 .found h4,.place{font-size:var(--lead);letter-spacing:-.02em}
 .results{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:clamp(6px,.8vw,12px);margin-top:16px}
 /* empty results keep their room, so nothing below jumps */
@@ -239,24 +235,24 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;background:#fff;borde
 .pick:hover img,.pick input:checked+img{filter:none}
 .pick input:checked+img{box-shadow:0 4px #000,0 8px #fff}
 .marks{display:grid;gap:clamp(20px,2vw,28px);align-content:space-between}
-#rubrics{display:grid;gap:clamp(20px,2vw,28px)}
-.rubric{display:grid;grid-template-columns:minmax(0,1fr) auto 3.1rem;gap:2px 20px;align-items:end}
-.rubric h4{align-self:end}
-.rubric p{grid-column:1/-1;min-height:2.9em;color:var(--soft-black)}
+.swarm{--side:64px;position:relative}
+.heads{display:grid;grid-template-columns:3fr 2fr 5fr;margin-right:var(--side);font-size:var(--small);line-height:1.25}
+/* as wide as the rubric counts */
+.heads div{border-top:4px solid var(--c);margin-inline:5px;padding-top:8px}
+.heads output{font-weight:600;font-size:1.5rem;letter-spacing:-.03em;line-height:1.2;font-variant-numeric:tabular-nums}
+.fall{position:relative;margin-top:8px}
+#dots{display:block;width:100%;height:clamp(320px,29vw,400px)}
+#quality{position:absolute;inset:0 0 auto;height:0;display:flex;align-items:center;gap:8px;font-weight:600;font-size:1.625rem;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+#quality::before{content:"";flex:1;height:2px;background:currentColor}
+#why{min-height:2.9em;color:var(--soft-black)}
 .sharpness{--c:var(--red)}.lighting{--c:var(--green)}.moment{--c:var(--sky)}
-.levels{display:flex;gap:4px;height:44px}
-.levels i{width:26px;background:linear-gradient(var(--c),var(--c)) bottom/100% calc(var(--p,0)*100%) no-repeat #1b1c20}
-.rubric output,#quality{font-weight:600;letter-spacing:-.04em;font-variant-numeric:tabular-nums;text-align:right;line-height:1}
-.rubric output{font-size:2rem}
 .yesno{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
 .yesno dt{font-size:var(--small);color:var(--soft-black)}
 .yesno dd{font-weight:600}
-.sum{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 20px;align-items:center}
-.sum p{grid-column:1/-1;color:var(--soft-black);font-variant-numeric:tabular-nums}
+.sum p{margin-top:10px;color:var(--soft-black);font-variant-numeric:tabular-nums}
 .bar{display:flex;height:44px;background:#1b1c20}
 .bar b{transition:width .5s var(--out)}
 #sum-sharpness{background:var(--red)}#sum-lighting{background:var(--green)}#sum-moment{background:var(--sky)}
-#quality{font-size:clamp(3rem,2rem + 2.4vw,4.5rem)}
 .place{margin-top:clamp(40px,5vw,72px)!important}
 .rank{--across:28;position:relative;aspect-ratio:28/1;margin-top:16px}
 .rank .tile{top:0;width:calc(100%/var(--across));aspect-ratio:1;padding:1px}
@@ -316,11 +312,14 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
   .story{grid-template-columns:minmax(0,1fr)}
   .rec{grid-template-columns:repeat(2,minmax(0,1fr))}
   .lab{grid-template-columns:minmax(0,1fr)}
+  .told{grid-template-columns:auto minmax(0,1fr)}
+  #say{grid-column:1/-1}
   .rank{--across:14;aspect-ratio:7/1}
   .wf li{grid-template-columns:minmax(0,1fr) auto}
   .wf s{grid-column:1/-1;grid-row:2;height:20px}
 }
 @media(max-width:560px){
+  .threads{--to:58%}
   .waits{grid-template-columns:minmax(0,1fr)}
   .prs a{flex-basis:calc(100%/7 - 8px);max-width:calc(100%/7 - 6px)}
   .rec{grid-template-columns:minmax(0,1fr)}
@@ -330,6 +329,9 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
   .ask{flex:none}
   .knobs{grid-template-columns:repeat(2,minmax(0,1fr))}
   .shots{grid-column:1/-1}
+  .swarm{--side:52px}
+  .heads{grid-template-columns:repeat(3,1fr);margin-right:0}
+  #quality{font-size:1.375rem}
 }
 /* the narrowest phones have room for one: Work is in the menu there too */
 @media(max-width:359px){.acts .quiet{display:none}}
@@ -351,6 +353,7 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
   .end .legs{grid-area:1/1/3/2}.end .foot .lead{grid-area:1/2}.end .foot .take{grid-area:2/2;justify-self:start}
   #begin{flex:none;min-height:48px;padding:0 18px;font-size:1.0625rem}
   .acts{column-gap:18px}
+  .threads{--to:66%;height:max(300px,88svh)}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01s!important;transition-delay:0s!important}}
 </style>
@@ -460,15 +463,11 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
     <div class="demo">
       <div class="side">
         <h3 class="rise">Search by describing it</h3>
-        <p class="rise">Your words become 768 numbers too. Each photo below stands at its similarity to them, further right for a closer match. Photos left of the cutoff aren't shown. Soiree puts it 0.06 below the closest photo and never under 0.34, because some searches score high against every photo.</p>
+        <p class="rise">Your words become 768 numbers too. Soiree multiplies them with a photo's, pair by pair, and the sum is the photo's score. Each thread is one photo, drawn through the scores it would get if Soiree asked Gemini for fewer numbers, or more. With few, the matches and the rest are tangled. Past 768 the order hardly changes. Matches end above the line, which stands 0.06 below the closest photo and never under 0.34. That rule was only tuned for 768.</p>
       </div>
       <fieldset class="asks rise" id="asks"><legend class="sr">Search the wedding for</legend></fieldset>
-      <div class="plot" id="plot" aria-hidden="true"></div>
-      <div class="axis" id="axis">
-        <div id="ticks" aria-hidden="true"></div>
-        <input type="range" id="cutoff" aria-label="Similarity cutoff">
-      </div>
-      <div class="told"><p>Cutoff <output id="cut-at" for="cutoff"></output></p><p id="say" aria-hidden="true">Drag the cutoff, or point at a photo.</p></div>
+      <div class="threads" id="threads"><canvas role="img" aria-label="28 threads, one for each photo, drawn through its score at every embedding size up to the chosen one. The photos that match the search end above a line, the cutoff."></canvas><input type="range" id="size" aria-label="Embedding size"><output id="numbers" for="size" aria-live="off"></output></div>
+      <div class="told"><p>Cutoff <output id="cut-at" for="cutoff"></output></p><input type="range" id="cutoff" aria-label="Cutoff, the least score that's shown"><p class="small" id="say">Point at a photo, or tap it, to follow its thread. Drag sideways to change the embedding size.</p></div>
       <div class="found">
         <h4 id="found" aria-live="polite"></h4>
         <ol class="results" id="results"></ol>
@@ -478,7 +477,7 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
     <div class="demo">
       <div class="side">
         <h3 class="rise">Spoil a good shot</h3>
-        <p class="rise">The second model doesn't pick the best photos. It answers narrow questions, with a probability for each level of a rubric, and a few lines of Java turn the answers into one score.</p>
+        <p class="rise">The second model doesn't pick the best photos. It answers narrow questions, with a probability for each level of a rubric. Here those are a thousand dots, 300 for sharpness, 200 for lighting and 500 for the moment. Their average height is the score.</p>
       </div>
       <div class="lab">
         <div class="bench">
@@ -490,11 +489,14 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
           </div>
         </div>
         <div class="marks">
-          <div id="rubrics"></div>
+          <div class="swarm">
+            <div class="heads" id="heads"></div>
+            <div class="fall"><canvas id="dots" role="img" aria-label="A thousand dots at the five levels of the three rubrics"></canvas><output id="quality" for="blur dark" aria-label="Score"></output></div>
+          </div>
+          <p class="small" id="why"></p>
           <dl class="yesno"><div><dt>Taken by accident?</dt><dd id="junk"></dd></div><div><dt>Sexually explicit?</dt><dd id="explicit"></dd></div></dl>
           <div class="sum">
             <div class="bar" aria-hidden="true"><b id="sum-sharpness"></b><b id="sum-lighting"></b><b id="sum-moment"></b></div>
-            <output id="quality" for="blur dark"></output>
             <p class="small" id="formula"></p>
           </div>
         </div>
