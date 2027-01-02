@@ -208,7 +208,7 @@ input[type=range]::-webkit-slider-runnable-track{height:4px;background:#3a3c44}
 input[type=range]::-moz-range-track{height:4px;background:#3a3c44}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-9px;background:#fff;border:0;border-radius:0}
 input[type=range]::-moz-range-thumb{width:22px;height:22px;background:#fff;border:0;border-radius:0}
-.threads{--from:calc(var(--m) + clamp(36px,5vw,60px));--to:58%;position:relative;height:clamp(460px,52vw,720px);margin:clamp(20px,2vw,32px) calc(-1*var(--m)) 0;overflow:hidden;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.threads{--from:calc(var(--m) + clamp(36px,5vw,60px));--to:58%;position:relative;height:clamp(340px,70svh,720px);margin:clamp(20px,2vw,32px) calc(-1*var(--m)) 0;overflow:hidden;touch-action:pan-y;user-select:none;-webkit-user-select:none}
 .threads canvas{position:absolute;inset:0;display:block;width:100%;height:100%}
 /* the sum's slider runs under the threads, and the drawing takes its two ends from it */
 .threads input{position:absolute;left:calc(var(--from) - 11px);bottom:0;width:calc(var(--to) - var(--from) + 22px)}
@@ -319,7 +319,7 @@ html:not(.js) .scr div{background:var(--c);color:var(--t,#fff)}
   .wf s{grid-column:1/-1;grid-row:2;height:20px}
 }
 @media(max-width:560px){
-  .threads{--to:47%;height:160vw}
+  .threads{--to:47%}
   .waits{grid-template-columns:minmax(0,1fr)}
   .prs a{flex-basis:calc(100%/7 - 8px);max-width:calc(100%/7 - 6px)}
   .rec{grid-template-columns:minmax(0,1fr)}

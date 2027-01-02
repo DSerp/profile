@@ -9,8 +9,8 @@ const pic = (p, alt = "") => el("img", { src: photo(p), alt, width: p.width, hei
 // Fetches the answers once the section is close, then starts each demo when it comes into view.
 export function soiree() {
   const root = $("soiree-demos");
-  const near = new IntersectionObserver(async ([e]) => {
-    if (!e.isIntersecting) return;
+  const near = new IntersectionObserver(async (seen) => {
+    if (!seen.at(-1).isIntersecting) return; // a busy page can hand over several at once, the latest last
     near.disconnect();
     try {
       const [answers, vectors] = await Promise.all(["answers.json", "vectors.bin"].map(async (name) => { const r = await fetch("soiree/" + name); if (!r.ok) throw new Error(r.status); return r; }));
@@ -21,7 +21,7 @@ export function soiree() {
   }, { rootMargin: "1200px 0px" });
   near.observe(root);
 }
-const whenSeen = (node, then) => new IntersectionObserver((e, io) => { if (e[0].isIntersecting) { io.disconnect(); then(); } }, { threshold: 0.35 }).observe(node);
+const whenSeen = (node, then) => new IntersectionObserver((seen, io) => { if (seen.at(-1).isIntersecting) { io.disconnect(); then(); } }, { threshold: 0.35 }).observe(node);
 
 // Runs a drawing until it says it's at rest, so nothing is drawn while nothing moves
 const still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -93,7 +93,7 @@ function threads(photos, over, under, hold) {
           const off = Math.max(0, t - end, end - t - side), poor = off > side * 0.8 || l + side > room, cost = l + Math.abs(t - level) + 2 * off + (l + side > room ? 1e5 : poor ? 1e3 : 0); if (t < high || t > low || best && cost >= best.cost) continue;
           if (!put.some((p) => l < p.l + p.side + gap && p.l < l + side + gap && t < p.t + p.side + gap && p.t < t + side + gap)) best = { l, t, side, cost, poor };
         }
-        if (best.poor && on && big > 36) { big -= 2; continue again; } if (best.poor && !on && little > 16) { little -= 1; continue again; }
+        if (best.poor && on && big > 32) { big -= 2; continue again; } if (best.poor && !on && little > 16) { little -= 1; continue again; }
         put.push(best); spots[i] = [best.l, best.t - end, side];
       }
       stood = [key, spots]; return spots;
@@ -132,7 +132,7 @@ function threads(photos, over, under, hold) {
     for (const [i, l, t, r, b] of seen) {
       const im = faces[i], w = r - l, h = b - t, on = Math.max(lit[i], lift[i]), sw = Math.min(im.naturalWidth, im.naturalHeight * w / h), sh = Math.min(im.naturalHeight, im.naturalWidth * h / w); if (!im.naturalWidth || w < 1) continue;
       g.globalAlpha = 1; g.fillStyle = "#060607"; g.fillRect(l - 2, t - 2, w + 4, h + 4); g.globalAlpha = mix(0.5, 1, on) * show(i); g.drawImage(im, (im.naturalWidth - sw) / 2, (im.naturalHeight - sh) / 2, sw, sh, l, t, w, h);
-      const told = on * clamp((w - 30) / 6, 0, 1), px = small ? 12 : 15, said = (tips[i] + middle).toFixed(3); if (told < 0.3) continue;
+      const told = on * clamp((w - 26) / 6, 0, 1), px = Math.min(small ? 12 : 15, w / 3), said = (tips[i] + middle).toFixed(3); if (told < 0.3) continue;
       const dusk = g.createLinearGradient(0, b, 0, b - px * 2.4); dusk.addColorStop(0, "rgba(0,0,0,.82)"); dusk.addColorStop(1, "rgba(0,0,0,0)"); g.globalAlpha *= (told - 0.3) / 0.7; g.fillStyle = dusk; g.fillRect(l, b - px * 2.4, w, px * 2.4);
       g.font = `600 ${px}px ${face}`; g.fillStyle = "#fff"; g.fillText(said, l + Math.min(px / 2, (w - g.measureText(said).width) / 2), b - px * 0.75);
     }
